@@ -47,10 +47,11 @@ export function AccountEditor({initial,existing,groups,disabled,save,remove,clos
   </Modal>;
 }
 
-export function Accounts({all,visible,query,overview,favorites,ready,disabled,open,edit,add,move,pin,viewAll,t}:{
+export function Accounts({all,visible,query,overview,favorites,ready,disabled,open,edit,add,move,pin,viewAll,t,openable}:{
   all:Account[];visible:Account[];query:string;overview:boolean;favorites:boolean;ready:boolean;disabled:boolean;
   open:(account:Account)=>void;edit:(account:Account)=>void;add:()=>void;move:(id:string,target:string)=>void;
   pin:(account:Account)=>void;viewAll:()=>void;t:Text;
+  openable?:ReadonlySet<string>;
 }){
   const drag=useRef('');
   return <section><div className="section-head"><div><h2>{query?t('Search results','نتائج البحث'):t('Your accounts','حساباتك')}</h2>
@@ -61,9 +62,10 @@ export function Accounts({all,visible,query,overview,favorites,ready,disabled,op
       {!query&&!favorites&&<button className="text-button" disabled={disabled} onClick={add}><Plus size={16}/>{t('Add an account','أضف حسابًا')}</button>}
     </div>:<div className="account-list">{visible.map(item=>{
       const index=all.indexOf(item);
+      const locked=Boolean(openable&&!openable.has(item.id));
       return <div className="account-row" key={item.id} onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();move(drag.current,item.id);drag.current='';}}>
         <span className="drag" draggable onDragStart={event=>{drag.current=item.id;event.dataTransfer.setData('text/plain',item.id);}} onDragEnd={()=>{drag.current='';}} title={t('Drag to reorder','اسحب لتغيير الترتيب')}><GripVertical size={17}/></span>
-        <button className="account-open" onClick={()=>open(item)}><Badge {...item}/><span><strong>{item.name}</strong><small>{item.platform}{item.group?' · '+item.group:''}</small></span>
+        <button className="account-open" disabled={locked} onClick={()=>open(item)}><Badge {...item}/><span><strong>{item.name}</strong><small>{item.platform}{item.group?' · '+item.group:''}{locked?' · '+t('Outside this plan','خارج حدود الخطة الحالية'):''}</small></span>
           {(!window.hub||externalOnly(item.url))&&<ExternalLink size={14}/>}</button>
         <div className="row-actions">
           {index>0&&<IconButton label={t('Move up','نقل لأعلى')} click={()=>move(item.id,all[index-1].id)}><ArrowUp size={15}/></IconButton>}

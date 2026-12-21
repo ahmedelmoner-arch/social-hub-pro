@@ -1,18 +1,21 @@
 import {useCallback,useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
-import {CreditCard,Layers3,Users,ClipboardList,Link} from 'lucide-react';
+import {CreditCard,Layers3,Users,ClipboardList,Link,Inbox,ShieldCheck} from 'lucide-react';
 import {platforms} from '../shared/model.mjs';
 import {checked,cloud} from './cloud';
-import type {Member,Payment,Plan,Upgrade} from './cloud';
+import type {Lead,Member,Payment,Plan,Upgrade} from './cloud';
+import {OwnerSecurity} from './owner-security';
 
-type Tab='members'|'plans'|'payments'|'requests';
-const tabs=[['members','العملاء',Users],['plans','الخطط والأسعار',Layers3],['payments','طرق الدفع',CreditCard],['requests','طلبات الاشتراك',ClipboardList]] as const;
+type Tab='members'|'plans'|'payments'|'requests'|'leads'|'security';
+const tabs=[['members','العملاء',Users],['plans','الخطط والأسعار',Layers3],['payments','طرق الدفع',CreditCard],['requests','مراجعة التحويلات',ClipboardList],['leads','طلبات الانضمام',Inbox],['security','الأمان',ShieldCheck]] as const;
 export function Admin(){
   const [tab,setTab]=useState<Tab>('members');
   const [members,setMembers]=useState<Member[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
   const [payments,setPayments]=useState<Payment[]>([]);
   const [requests,setRequests]=useState<Upgrade[]>([]);
+  const [leads,setLeads]=useState<Lead[]>([]);
+  const [resetMember,setResetMember]=useState('');
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
   const [share,setShare]=useState<{username:string;url:string}|null>(null);
@@ -21,10 +24,12 @@ export function Admin(){
       cloud.from('hub_members').select('*').order('username'),
       cloud.from('hub_plans').select('*'),
       cloud.from('hub_payment_methods').select('*').order('name'),
-      cloud.from('hub_upgrade_requests').select('*').order('created_at',{ascending:false})
+      cloud.from('hub_upgrade_requests').select('*').order('created_at',{ascending:false}),
+      cloud.from('hub_subscription_leads').select('*').order('created_at',{ascending:false}).limit(100)
     ]);
     setMembers(checked(result[0])??[]);setPlans(checked(result[1])??[]);
     setPayments(checked(result[2])??[]);setRequests(checked(result[3])??[]);
+    setLeads(checked(result[4])??[]);
   },[]);
   useEffect(()=>{
     void load().catch(error=>setStatus(error.message));
@@ -67,6 +72,15 @@ export function Admin(){
       plan_id:planId,expires_at:planId==='free'?null:date+'T23:59:59.999Z',enabled:values.has('enabled')
     }).eq('user_id',member.user_id).select('user_id').single());});
   }
+  function resetPassword(event:FormEvent<HTMLFormElement>,member:Member){
+    event.preventDefault();
+    const password=new FormData(event.currentTarget).get('password');
+    void mutate(async()=>{
+      const result=await cloud.functions.invoke('create-member',{body:{action:'reset',userId:member.user_id,password}});
+      if(result.error)throw new Error('تعذّر إتمام إعادة تعيين كلمة المرور.');
+      setResetMember('');
+    },'تم تغيير كلمة المرور وإلغاء جلسات العميل السابقة');
+  }
   function updatePlan(event:FormEvent<HTMLFormElement>,plan:Plan){
     event.preventDefault();
     const values=new FormData(event.currentTarget);
@@ -91,10 +105,18 @@ export function Admin(){
   }
   function review(request:Upgrade,status:'approved'|'rejected'){
     if(!confirm(status==='approved'?'تأكيد استلام المبلغ وتفعيل الخطة؟':'رفض طلب الاشتراك؟'))return;
-    void mutate(async()=>{checked(await cloud.from('hub_upgrade_requests').update({status}).eq('id',request.id).eq('status','pending').select('id').single());});
+    void mutate(async()=>{
+      const result=await cloud.from('hub_upgrade_requests').update({status}).eq('id',request.id).eq('status','pending').select('id').single();
+      if(result.error?.code==='23505')throw new Error('رقم التحويل ده تم اعتماده قبل كده لنفس طريقة الدفع.');
+      checked(result);
+    });
   }
   return <>
     <div className="heading"><div><h1>لوحة إدارة Social Hub Pro</h1><p>إدارة العملاء والخطط والمدفوعات</p></div></div>
+    {(!plans.some(plan=>plan.id!=='free'&&plan.available)||!payments.some(method=>method.enabled))&&<div className="admin-status">
+      {!plans.some(plan=>plan.id!=='free'&&plan.available)&&<p>لتبدأ البيع، حدّد سعر خطة مدفوعة وفعّل إتاحتها من الخطط والأسعار.</p>}
+      {!payments.some(method=>method.enabled)&&<p>أضف طريقة دفع فعّالة عشان العميل يقدر يرسل طلب ترقية.</p>}
+    </div>}
     <div className="segmented">{tabs.map(([key,label,Icon])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{label}</button>)}</div>
     {status&&<p className="admin-status" role="status">{status}</p>}
     {tab==='members'&&<>
@@ -110,6 +132,11 @@ export function Admin(){
           <label>تاريخ الانتهاء (UTC)<input type="date" name="expires" defaultValue={item.expires_at?.slice(0,10)??''}/></label></div>
           <label className="check"><input name="enabled" type="checkbox" defaultChecked={item.enabled}/>الحساب نشط</label>
           <button className="secondary" disabled={busy}>حفظ الحساب</button></form>
+        {resetMember===item.user_id?<form className="form settings-action" onSubmit={event=>resetPassword(event,item)}>
+          <label>كلمة مرور العميل الجديدة<input name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password" dir="ltr"/></label>
+          <div className="dialog-actions"><button className="primary" disabled={busy}>تأكيد التغيير</button>
+            <button type="button" className="secondary" onClick={()=>setResetMember('')}>إلغاء</button></div>
+        </form>:<button className="secondary settings-action" onClick={()=>setResetMember(item.user_id)}>إعادة تعيين كلمة المرور</button>}
       </section>)}
     </>}
     {tab==='plans'&&<div className="admin-grid">{[...plans].sort((a,b)=>['free','bronze','silver','gold'].indexOf(a.id)-['free','bronze','silver','gold'].indexOf(b.id)).map(plan=><section className="settings-card" key={plan.id}>
@@ -138,8 +165,23 @@ export function Admin(){
         {item.status==='pending'?<div className="dialog-actions">
           <button className="primary" disabled={busy} onClick={()=>review(item,'approved')}>تأكيد الدفع والتفعيل</button>
           <button className="danger" disabled={busy} onClick={()=>review(item,'rejected')}>رفض</button>
-        </div>:<small>{item.status==='approved'?'تم التفعيل':'مرفوض'}</small>}
+        </div>:<small>{item.status==='approved'?'تم التفعيل':'مرفوض'}{item.reviewed_at?' · '+new Date(item.reviewed_at).toLocaleString('ar-EG'):''}</small>}
       </div>)}</section>}
+    {tab==='leads'&&<section className="settings-card"><h2>طلبات الانضمام</h2>
+      {!leads.length&&<p>لسه مفيش طلبات انضمام.</p>}
+      {leads.map(item=><div className="notice" key={item.id}><strong>{item.name} · {plans.find(plan=>plan.id===item.plan_id)?.name}</strong>
+        <p><bdi>{item.email}</bdi></p>
+        <small>{new Date(item.created_at).toLocaleString('ar-EG')} · {item.status==='new'?'جديد':item.status==='contacted'?'تم التواصل':'مغلق'}</small>
+        {item.status!=='closed'&&<div className="dialog-actions">
+          {item.status==='new'&&<button className="secondary" disabled={busy} onClick={()=>void mutate(async()=>{
+            checked(await cloud.from('hub_subscription_leads').update({status:'contacted'}).eq('id',item.id).select('id').single());
+          })}>تم التواصل</button>}
+          <button className="secondary" disabled={busy} onClick={()=>void mutate(async()=>{
+            checked(await cloud.from('hub_subscription_leads').update({status:'closed'}).eq('id',item.id).select('id').single());
+          })}>إغلاق الطلب</button>
+        </div>}
+      </div>)}</section>}
+    {tab==='security'&&<OwnerSecurity/>}
   </>;
 }
 function PaymentForm({item,busy,submit}:{item?:Payment;busy:boolean;submit:(event:FormEvent<HTMLFormElement>,item?:Payment)=>void}){

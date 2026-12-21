@@ -97,6 +97,11 @@ main{min-width:0;display:flex;flex-direction:column}
 .portal{width:min(1050px,100%);margin:auto;padding:26px 16px;display:grid;align-content:start;gap:16px}
 .portal-brand,.member-tools{display:flex;align-items:center;gap:8px}
 .portal-brand h1{font-size:24px}
+.public-plans{display:grid;gap:12px}
+.public-plan-hero{min-height:135px}
+.plan-price{font-weight:750;margin-block:8px}
+.plan-platforms{color:var(--muted);overflow-wrap:anywhere;margin-block:6px 12px}
+.recovery-code{overflow-wrap:anywhere}
 .auth-card{width:min(440px,100%);margin:30px auto 0}
 .portal footer{justify-content:center}
 .admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}

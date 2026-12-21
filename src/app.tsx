@@ -100,6 +100,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
   }
   const allowed=managed?platforms.filter(platform=>managed.plan.platforms.includes(platform.name)):platforms;
   const limit=managed?.plan.account_limit??Infinity;
+  const openable=managed?new Set(accounts.filter(account=>allowed.some(platform=>platform.name===account.platform)).slice(0,limit).map(account=>account.id)):undefined;
   function add(platform?:typeof platforms[number]){
     if(accounts.length>=limit||!allowed.length){
       setMessage(t('Your plan has no remaining account slots.','وصلت للحد المتاح في خطتك. راجع الخطط للترقية.'));
@@ -109,8 +110,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
     setEditor(newAccount(platform??allowed[0]));
   }
   function open(item:Account){
-    const usable=accounts.filter(account=>allowed.some(platform=>platform.name===account.platform)).slice(0,limit);
-    if(managed&&!usable.some(account=>account.id===item.id)){
+    if(openable&&!openable.has(item.id)){
       setMessage(t('This account is outside your current plan.','الحساب خارج حدود خطتك الحالية.'));
       return;
     }
@@ -154,7 +154,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
       </div>
       <div className="sidebar-foot">{nav('settings')}
         <button className="nav-item" onClick={()=>setModal('help')} title={t('Help','المساعدة')}><CircleHelp size={18}/><span>{t('Help','المساعدة')}</span></button>
-        <div className="local"><span/><div>{hub?t('Desktop workspace','مساحة سطح المكتب'):t('Web workspace','مساحة الويب')}<small>{t('Stored on this device','تُحفظ على هذا الجهاز')}</small></div></div>
+        <div className="local"><span/><div>{hub?t('Desktop workspace','مساحة سطح المكتب'):t('Web workspace','مساحة الويب')}<small>{managed?t('Synced to your account','تتزامن مع حسابك'):t('Stored on this device','تُحفظ على هذا الجهاز')}</small></div></div>
       </div>
     </aside>
     <main>
@@ -178,7 +178,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
             <button className="primary" disabled={disabled} onClick={()=>add()}><Plus size={18}/>{t('Add account','إضافة حساب')}</button></div>
           {page==='overview'&&!query&&<Overview {...{accounts,groups,disabled,add,t}} allowed={managed?.plan.platforms}/>}
           <Accounts all={accounts} {...{visible,query,ready,disabled,open,move,t}}
-            overview={page==='overview'} favorites={page==='favorites'} edit={setEditor} add={()=>add()} viewAll={()=>go('accounts')}
+            openable={openable} overview={page==='overview'} favorites={page==='favorites'} edit={setEditor} add={()=>add()} viewAll={()=>go('accounts')}
             pin={item=>void change({...state,accounts:accounts.map(other=>other.id===item.id?{...other,favorite:!other.favorite}:other)})}/>
         </>}
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}

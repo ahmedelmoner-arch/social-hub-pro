@@ -10,6 +10,10 @@ The GitHub Pages deployment uses Supabase Auth and a private workspace scoped to
 
 Add payment instructions and publish the paid plans. Customers submit a transfer reference. Approve it after verifying receipt to activate the selected plan and start its expiry period. The application records payment requests and approvals. Transfer processing takes place outside the app.
 
+Visitors can inspect published plans and send a subscription inquiry before signing in. Inquiries appear in Administration and are followed up manually. Verified transfer references can only be approved once per payment method. After a downgrade, customers keep their saved profiles and can remove excess profiles or edit drafts and settings. Concurrent workspace saves use a revision check to avoid overwriting a newer change.
+
+Administration includes customer password reset, authenticator-based verification and a one-use owner password recovery code. Generate the recovery code while signed in and save it separately. A password reset does not remove an enrolled authenticator.
+
 Run the SQL migrations and deploy the two edge functions for a replacement Supabase project. Set the public project URL and publishable key in `src/cloud.ts` and update the production origin and Content Security Policy. The one-time owner activation digest and administrator email belong in the private database schema. Route setup links through the URL fragment and give each administrator control of their own password.
 
 ## Run locally

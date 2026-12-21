@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {Layers3} from 'lucide-react';
@@ -8,6 +8,8 @@ import {cloud,checked} from './cloud';
 import type {Member,Payment,Plan,Upgrade} from './cloud';
 import {stateSchema} from '../shared/model.mjs';
 import {Modal} from './ui';
+import {PublicPlans} from './public-plans';
+import {OwnerChallenge} from './owner-security';
 
 const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
 const requestedUsername=new URLSearchParams(location.search).get('username')??'';
@@ -35,17 +37,25 @@ export function Portal(){
 }
 function Login(){
   const [setup,setSetup]=useState(Boolean(setupCode));
+  const [recovery,setRecovery]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
   async function signIn(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(busy)return;
     const data=new FormData(event.currentTarget);
     const name=String(data.get('username')??'').trim().toLowerCase();
     const password=String(data.get('password')??'');
-    setBusy(true);setError('');
+    setBusy(true);setError('');setNotice('');
     try {
-      if(setup){
+      if(recovery){
+        const code=String(data.get('recovery')??'').trim().toLowerCase();
+        const result=await cloud.functions.invoke('owner-setup',{body:{action:'recover',code,password}});
+        if(result.error)throw new Error('تعذّرت الاستعادة. تأكد أن الرمز صحيح ولم يُستخدم.');
+        setRecovery(false);
+        setNotice('تم تغيير كلمة المرور. ادخل ببريد الأدمن وكلمة المرور الجديدة.');
+      }else if(setup){
         const result=await cloud.functions.invoke<{email:string}>('owner-setup',{body:{code:setupCode,password}});
         if(result.error || !result.data)throw new Error('تعذّر إعداد الأدمن. الرابط صالح لمرة واحدة.');
         history.replaceState({},'',location.pathname+location.search);
@@ -61,30 +71,38 @@ function Login(){
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setBusy(false);}
   }
-  return <section className="settings-card auth-card"><h2>{setup?'إعداد حساب الأدمن':'تسجيل الدخول'}</h2>
+  return <><section className="settings-card auth-card"><h2>{setup?'إعداد حساب الأدمن':recovery?'استعادة كلمة مرور الأدمن':'تسجيل الدخول'}</h2>
     <form className="form" onSubmit={signIn}>
-      {!setup&&<label>اسم المستخدم أو بريد الأدمن<input name="username" required defaultValue={suggestedUsername} autoComplete="username" dir="ltr"/></label>}
-      <label>كلمة المرور<input name="password" type="password" minLength={setup?12:undefined} required autoComplete={setup?'new-password':'current-password'} dir="ltr"/></label>
+      {!setup&&!recovery&&<label>اسم المستخدم أو بريد الأدمن<input name="username" required defaultValue={suggestedUsername} autoComplete="username" dir="ltr"/></label>}
+      {recovery&&<label>رمز استعادة الأدمن<input name="recovery" pattern="[a-fA-F0-9]{64}" required autoComplete="off" dir="ltr"/></label>}
+      <label>{recovery?'كلمة المرور الجديدة':'كلمة المرور'}<input key={recovery?'recovery-password':'password'} name="password" type="password" minLength={setup||recovery?12:undefined} required autoComplete={setup||recovery?'new-password':'current-password'} dir="ltr"/></label>
       {setup&&<p className="hint">اختر كلمة مرور من 12 حرفًا على الأقل. رابط الإعداد صالح لمرة واحدة.</p>}
       {error&&<p role="alert" className="error">{error}</p>}
-      <button className="primary" disabled={busy}>{setup?'تفعيل حساب الأدمن':'دخول'}</button>
+      {notice&&<p role="status">{notice}</p>}
+      <button className="primary" disabled={busy}>{setup?'تفعيل حساب الأدمن':recovery?'تغيير كلمة المرور':'دخول'}</button>
+      {!setup&&<button type="button" className="text-button" disabled={busy} onClick={()=>{setRecovery(value=>!value);setError('');setNotice('');}}>
+        {recovery?'العودة إلى تسجيل الدخول':'استعادة كلمة مرور الأدمن'}
+      </button>}
+      {!setup&&!recovery&&!suggestedUsername&&<a href="#plans" className="text-button">شوف الخطط واطلب اشتراك</a>}
     </form>
-  </section>;
+  </section>{!setup&&!recovery&&!suggestedUsername&&<PublicPlans/>}</>;
 }
 function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;signOutError:string}){
   const [owner,setOwner]=useState(false);
+  const [ownerIdentity,setOwnerIdentity]=useState(false);
   const [member,setMember]=useState<Member|null>(null);
   const [plans,setPlans]=useState<Plan[]>([]);
   const [ready,setReady]=useState(false);
   const [error,setError]=useState('');
   const [showPlans,setShowPlans]=useState(false);
+  const version=useRef<number|null>(null);
   const refresh=useCallback(async()=>{
     try{
-      const [admin,profile,catalog]=await Promise.all([
-        cloud.rpc('hub_is_owner'),cloud.from('hub_members').select('*').eq('user_id',userId).maybeSingle(),
+      const [admin,identity,profile,catalog]=await Promise.all([
+        cloud.rpc('hub_is_owner'),cloud.rpc('hub_owner_identity'),cloud.from('hub_members').select('*').eq('user_id',userId).maybeSingle(),
         cloud.from('hub_plans').select('*')
       ]);
-      setOwner(checked(admin)===true);setMember(checked(profile));setPlans(checked(catalog)??[]);setError('');
+      setOwner(checked(admin)===true);setOwnerIdentity(checked(identity)===true);setMember(checked(profile));setPlans(checked(catalog)??[]);setError('');
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setReady(true);}
   },[userId]);
@@ -98,6 +116,7 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
   const logout=<button className="secondary" onClick={signOut}>خروج</button>;
   const issue=error||signOutError;
   if(!ready||issue)return <Frame><p>{issue||'جارٍ تحميل حسابك…'}</p>{issue&&<button className="secondary" onClick={()=>void refresh()}>إعادة المحاولة</button>}{logout}</Frame>;
+  if(ownerIdentity&&!owner)return <Frame><OwnerChallenge verified={()=>void refresh()} signOut={signOut}/></Frame>;
   if(owner)return <App owner={{userId,panel:<Admin/>,controls:logout}}/>;
   if(!member?.enabled)return <Frame><section className="settings-card"><h2>الحساب غير متاح</h2><p>تواصل مع مسؤول المنصة لتفعيل حسابك.</p>{logout}</section></Frame>;
   const expired=member.expires_at!==null&&Date.parse(member.expires_at)<=Date.now();
@@ -107,12 +126,21 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
     <App managed={{
       userId,plan,
       read:async()=>{
-        const row=checked(await cloud.from('hub_workspaces').select('state').eq('user_id',userId).maybeSingle());
+        const row=checked(await cloud.from('hub_workspaces').select('state,version').eq('user_id',userId).maybeSingle());
+        version.current=row?.version??null;
         return row?stateSchema.parse(row.state):null;
       },
       save:async state=>{
-        const row=checked(await cloud.from('hub_workspaces').update({state}).eq('user_id',userId).select('user_id').maybeSingle());
-        if(!row)checked(await cloud.from('hub_workspaces').insert({user_id:userId,state}));
+        const conflict='مساحة العمل اتعدّلت من جهاز أو تبويب تاني. احتفظ بتعديلك وحدّث الصفحة قبل المحاولة.';
+        if(version.current===null){
+          const result=await cloud.from('hub_workspaces').insert({user_id:userId,state}).select('version').single();
+          if(result.error?.code==='23505')throw new Error(conflict);
+          version.current=checked(result)!.version;
+          return;
+        }
+        const row=checked(await cloud.from('hub_workspaces').update({state}).eq('user_id',userId).eq('version',version.current).select('version').maybeSingle());
+        if(!row)throw new Error(conflict);
+        version.current=row.version;
       },
       controls:<><button className="secondary" onClick={()=>setShowPlans(true)}>{plan.name} · الخطط</button>{logout}</>
     }}/>
@@ -133,7 +161,9 @@ function UpgradePlans({plans,member,close}:{plans:Plan[];member:Member;close:()=
         cloud.from('hub_upgrade_requests').select('id,user_id,plan_id,method_id,reference,price,currency,days,status').eq('user_id',member.user_id).order('created_at',{ascending:false})
       ]);
       setMethods(checked(payments)??[]);setRequests(checked(history)??[]);
-    }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+    }catch(reason){
+      setError(reason instanceof Error&&reason.message.includes('Transfer was already used')?'رقم التحويل ده اتستخدم قبل كده.':reason instanceof Error?reason.message:String(reason));
+    }
     finally{setReady(true);}
   },[member.user_id]);
   useEffect(()=>{void reload();},[reload]);
@@ -153,6 +183,7 @@ function UpgradePlans({plans,member,close}:{plans:Plan[];member:Member;close:()=
     finally{setBusy(false);}
   }
   return <Modal title="الخطط والاشتراك" close={close}>
+    <p className="hint">خطط الويب بتحدد عدد ملفات الحسابات المحفوظة. عزل جلسات تسجيل الدخول متاح في تطبيق ويندوز.</p>
     {available.map(plan=><div className="notice" key={plan.id}><strong>{plan.name} · {plan.price} {plan.currency}</strong>
       <p>{plan.account_limit} حساب · {plan.days} يوم</p><small>{plan.platforms.join('، ')}</small></div>)}
     {ready&&(!available.length||!methods.length)&&<p>الترقية مش متاحة حاليًا.</p>}

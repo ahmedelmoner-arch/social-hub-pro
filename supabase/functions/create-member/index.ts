@@ -28,16 +28,23 @@ Deno.serve(async request => {
   const { data: owner, error: ownerError } = await acting.rpc('hub_is_owner');
   if (ownerError || owner !== true) return reply({ error: 'Administrator access required' }, 403);
 
-  let input: { username?: unknown; password?: unknown };
+  let input: { username?: unknown; password?: unknown; action?: unknown; userId?: unknown };
   try { input = await request.json(); } catch { return reply({ error: 'Invalid request' }, 400); }
-  if (!input || typeof input.username !== 'string' || typeof input.password !== 'string') {
-    return reply({ error: 'Username and password are required' }, 400);
-  }
-  const username = input.username.trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(username) ||
+  if (!input || typeof input.password !== 'string' ||
       input.password.length < 12 || new TextEncoder().encode(input.password).length > 72) {
     return reply({ error: 'Use a valid username and a password of at least 12 characters and at most 72 bytes.' }, 400);
   }
+  if (input.action === 'reset') {
+    if (typeof input.userId !== 'string' || !/^[a-f0-9-]{36}$/i.test(input.userId)) return reply({error:'Invalid member'},400);
+    const member = await service.from('hub_members').select('user_id').eq('user_id',input.userId).maybeSingle();
+    if (member.error || !member.data) return reply({error:'Member not found'},404);
+    const reset = await service.auth.admin.updateUserById(input.userId,{password:input.password});
+    if (reset.error) return reply({error:'Password reset failed'},500);
+    const revoked = await service.rpc('hub_revoke_user_sessions',{p_user_id:input.userId});
+    return revoked.error?reply({error:'Password changed, but old sessions could not be revoked'},500):reply({success:true});
+  }
+  const username = typeof input.username==='string'?input.username.trim().toLowerCase():'';
+  if (!/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(username)) return reply({error:'Invalid username'},400);
   const { data, error } = await service.auth.admin.createUser({
     email: username + '@members.socialhub.invalid', password: input.password, email_confirm: true
   });
