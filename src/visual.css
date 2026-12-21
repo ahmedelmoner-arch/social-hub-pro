@@ -161,6 +161,11 @@ dialog::backdrop {background:#17102b85}
 .member-card-heading h2 {margin:0;overflow-wrap:anywhere}
 .member-state {flex-shrink:0;color:var(--muted);background:var(--bg);font-size:11px;line-height:1.5;padding:3px 7px;border-radius:6px}
 .member-state.active {color:#08664f;background:#d8f8ed}
+.member-state.expiring {color:#795108;background:#ffefca}
+.member-state.expired {color:#8d243b;background:#ffe8ee}
+.renewal-summary {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--pane)}
+.renewal-summary .card-title {margin-inline-end:auto}
+.renewal-filters button span {min-width:19px;border-radius:6px;padding:0 4px;color:var(--muted);background:var(--bg);font-size:11px;text-align:center}
 .member-list-heading .search input {max-width:42vw}
 
 @media (prefers-reduced-motion:no-preference) {

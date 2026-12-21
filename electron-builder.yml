@@ -8,7 +8,7 @@ files:
   - shared/**
   - public/icon-192.png
 win:
-  icon: public/icon-512.png
+  icon: desktop/assets/social-hub.ico
   target:
     - nsis
     - portable

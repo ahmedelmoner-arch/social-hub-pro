@@ -8,7 +8,9 @@ import {externalOnly,initialState,partition,stateSchema,webUrl} from '../shared/
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const appPage = app.isPackaged ? pathToFileURL(join(root,'dist','index.html')).href : 'http://127.0.0.1:5173/';
-const icon = join(root,'public','icon-192.png');
+const icon = process.platform==='win32'
+  ? join(root,'desktop','assets','social-hub.ico')
+  : join(root,'public','icon-192.png');
 const views = new Map();
 const configured = new Set();
 let win, tray, database, state, quitting = false;

@@ -1,6 +1,6 @@
 {
     "name": "social-hub-pro",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Local-first social account workspace",
     "main": "desktop/main.mjs",
     "scripts": {
