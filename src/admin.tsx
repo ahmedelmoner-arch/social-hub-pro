@@ -2,6 +2,7 @@ import {useCallback,useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {ArrowUpLeft,CalendarClock,CreditCard,Layers3,Users,ClipboardList,Link,Inbox,ShieldCheck,Search,UserPlus} from 'lucide-react';
 import {platforms} from '../shared/model.mjs';
+import {planPricing} from '../shared/plan-pricing.mjs';
 import {checked,cloud} from './cloud';
 import type {Lead,Member,Payment,Plan,Upgrade} from './cloud';
 import {OwnerSecurity} from './owner-security';
@@ -22,6 +23,7 @@ export function Admin(){
   const [tab,setTab]=useState<Tab>('members');
   const [members,setMembers]=useState<Member[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
+  const [planError,setPlanError]=useState<{id:string;field:string;message:string}|null>(null);
   const [payments,setPayments]=useState<Payment[]>([]);
   const [requests,setRequests]=useState<Upgrade[]>([]);
   const [leads,setLeads]=useState<Lead[]>([]);
@@ -97,15 +99,29 @@ export function Admin(){
   }
   function updatePlan(event:FormEvent<HTMLFormElement>,plan:Plan){
     event.preventDefault();
-    const values=new FormData(event.currentTarget);
-    const price=String(values.get('price')??'');
-    const currency=String(values.get('currency')??'').trim().toUpperCase();
-    void mutate(async()=>{checked(await cloud.from('hub_plans').update({
-      name:String(values.get('name')).trim(),account_limit:Number(values.get('limit')),
-      platforms:values.getAll('platform').map(String),days:Number(values.get('days')),
-      price:plan.id==='free'?0:price===''?null:Number(price),currency:currency||null,
-      available:plan.id==='free'||values.has('available')
-    }).eq('id',plan.id).select('id').single());});
+    const form=event.currentTarget;
+    const values=new FormData(form);
+    const free=plan.id==='free';
+    const available=free||values.has('available');
+    const pricing=planPricing({free,available,price:String(values.get('price')??''),currency:String(values.get('currency')??'')});
+    if(pricing.error){
+      setStatus('');
+      setPlanError({id:plan.id,field:pricing.error,message:pricing.message});
+      (form.elements.namedItem(pricing.error) as HTMLInputElement|null)?.focus();
+      return;
+    }
+    setPlanError(null);
+    void mutate(async()=>{
+      const result=await cloud.from('hub_plans').update({
+        name:String(values.get('name')).trim(),account_limit:Number(values.get('limit')),
+        platforms:values.getAll('platform').map(String),days:Number(values.get('days')),
+        price:pricing.price,currency:pricing.currency,available
+      }).eq('id',plan.id).select('id').single();
+      if(result.error?.code==='23514'&&result.error.message.includes('"hub_plans_check"')){
+        throw new Error('حفظ الخطة للشراء يتطلب السعر ورمز العملة. راجع الحقلين وحاول تاني.');
+      }
+      checked(result);
+    },free?'تم حفظ الخطة المجانية':available?'تم حفظ الخطة وهي متاحة للشراء':'تم حفظ الخطة كمسودة');
   }
   function payment(event:FormEvent<HTMLFormElement>,existing?:Payment){
     event.preventDefault();
@@ -202,15 +218,19 @@ export function Admin(){
         <div className="form-pair"><label>اسم الخطة<input name="name" maxLength={80} required defaultValue={plan.name}/></label>
           <label>الحد الأقصى للحسابات<input name="limit" type="number" required min={0} max={1000} defaultValue={plan.account_limit}/></label></div>
         {plan.id!=='free'&&<>
-          <div className="form-pair"><label>السعر<input name="price" type="number" min="0" max="9999999999.99" step="0.01" defaultValue={plan.price??''}/></label>
-            <label>رمز العملة<input name="currency" dir="ltr" placeholder="EGP" pattern="[a-zA-Z]{3}" maxLength={3} defaultValue={plan.currency??''}/></label></div>
+          <div className="form-pair"><label>السعر<input name="price" type="text" inputMode="decimal" dir="ltr" defaultValue={plan.price??''}
+            aria-invalid={planError?.id===plan.id&&planError.field==='price'}/></label>
+            <label>رمز العملة<input name="currency" dir="ltr" placeholder="EGP" list="plan-currencies" maxLength={3} defaultValue={plan.currency??''}
+              aria-invalid={planError?.id===plan.id&&planError.field==='currency'}/></label></div>
           <label>مدة الاشتراك بالأيام<input name="days" type="number" required min={1} max={3650} defaultValue={plan.days}/></label>
           <label className="check"><input name="available" type="checkbox" defaultChecked={plan.available}/>إتاحة الخطة للشراء</label>
+          <p className="hint">لإتاحة الخطة، أدخل السعر ورمز العملة. لو لسه بتجهّزها، احفظها من غير تفعيل الإتاحة.</p>
         </>}
+        {planError?.id===plan.id&&<p className="error" role="alert">{planError.message}</p>}
         <fieldset className="platform-checks"><legend>المنصات المسموحة</legend>{platforms.map(platform=><label key={platform.name} className="check">
           <input name="platform" value={platform.name} type="checkbox" defaultChecked={plan.platforms.includes(platform.name)}/>{platform.name}</label>)}</fieldset>
         <button className="primary" disabled={busy}>حفظ الخطة</button>
-      </form></section>)}</div>}
+    </form></section>)}<datalist id="plan-currencies"><option value="EGP">جنيه مصري</option><option value="USD">دولار أمريكي</option><option value="EUR">يورو</option><option value="SAR">ريال سعودي</option><option value="AED">درهم إماراتي</option></datalist></div>}
     {tab==='payments'&&<>
       <section className="settings-card"><h2>إضافة طريقة دفع</h2><PaymentForm busy={busy} submit={payment}/></section>
       {payments.map(item=><section className="settings-card" key={item.id}><h2>{item.name}</h2><PaymentForm item={item} busy={busy} submit={payment}/></section>)}
