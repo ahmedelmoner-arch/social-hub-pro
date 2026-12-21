@@ -36,6 +36,11 @@ export function AccountEditor({initial,existing,groups,disabled,save,remove,clos
       {externalOnly(account.url)&&<p className="hint"><ExternalLink size={15}/>{t('Opens in your system browser.','تُفتح في متصفح النظام.')}</p>}
       <label>{t('Group','المجموعة')}<input list="groups" maxLength={100} value={account.group} onChange={event=>field('group',event.target.value)}/>
         <datalist id="groups">{groups.map(item=><option key={item} value={item}/>)}</datalist></label>
+      <label>{t('Default publishing mode','طريقة النشر الافتراضية')}<select value={account.publishPreference??'manual'} onChange={event=>field('publishPreference',event.target.value==='automatic-requested'?'automatic-requested':undefined)}>
+        <option value="manual">{t('Manual','يدوي')}</option>
+        <option value="automatic-requested">{t('Automatic · connection required','تلقائي · يحتاج ربط')}</option>
+      </select></label>
+      {account.publishPreference==='automatic-requested'&&<p className="hint">{t('This preference does not connect a platform account.','ده تفضيل للنشر. يلزم ربط الحساب رسميًا لتشغيل النشر التلقائي.')}</p>}
       <div className="form-pair"><label>{t('Color','اللون')}<input type="color" value={account.color} onChange={event=>field('color',event.target.value)}/></label>
         <label>{t('Icon','الأيقونة')}<input maxLength={8} value={account.icon} onChange={event=>field('icon',event.target.value)}/></label></div>
       <div className="form-pair"><label className="check"><input type="checkbox" checked={account.favorite} onChange={event=>field('favorite',event.target.checked)}/>{t('Favorite','المفضلة')}</label>

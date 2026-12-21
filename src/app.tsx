@@ -11,6 +11,7 @@ import {Browser} from './browser';
 import {Content} from './content';
 import {Settings} from './settings';
 import type {ManagedWorkspace} from './cloud';
+import {formattedSchedule,notifySchedule} from './scheduling';
 
 type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser'|'admin';
 const pages={
@@ -75,6 +76,45 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
     const timer=setTimeout(()=>setMessage(''),5500);
     return ()=>clearTimeout(timer);
   },[message]);
+  useEffect(()=>{
+    if(!ready)return;
+    const key='social-hub-reminders-'+(managed?.userId??owner?.userId??'local');
+    const seen=new Set<string>();
+    function check(){
+      try{
+        const stored:unknown=JSON.parse(localStorage.getItem(key)??'[]');
+        if(Array.isArray(stored))for(const id of stored)if(typeof id==='string')seen.add(id);
+      }catch{/* reminders still work during this session */}
+      const now=Date.now();
+      const due:Notice[]=[];
+      for(const item of state.content){
+        if(item.kind!=='draft'||!item.scheduledAt||item.targets?.length&&item.targets.every(target=>target.published))continue;
+        const scheduled=Date.parse(item.scheduledAt);
+        const remind=item.remindMinutes??15;
+        const id=item.id+':'+item.scheduledAt+':'+remind;
+        if(seen.has(id)||now<scheduled-remind*60000||now>scheduled+86400000)continue;
+        seen.add(id);
+        const title=settings.language==='ar'?'تذكير بالنشر':'Publishing reminder';
+        const body=item.title+' · '+formattedSchedule(item,settings.language);
+        due.push({id,account:'Social Hub Pro',title,body,at:now});
+        if(!settings.focus)void notifySchedule(title,body).catch(()=>{});
+      }
+      if(!due.length)return;
+      try{localStorage.setItem(key,JSON.stringify([...seen].slice(-300)));}catch{/* already shown in this session */}
+      setNotices(current=>[...due,...current].slice(0,100));
+      setUnread(count=>count+due.length);
+      setMessage(due[0].title+' · '+due[0].body);
+    }
+    check();
+    const timer=window.setInterval(check,30000);
+    window.addEventListener('focus',check);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{
+      clearInterval(timer);
+      window.removeEventListener('focus',check);
+      document.removeEventListener('visibilitychange',check);
+    };
+  },[ready,state.content,settings.language,settings.focus,managed?.userId,owner?.userId]);
 
   async function change(next:State|(()=>Promise<State>)){
     if(!ready||busyRef.current)return false;
@@ -182,7 +222,9 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
             pin={item=>void change({...state,accounts:accounts.map(other=>other.id===item.id?{...other,favorite:!other.favorite}:other)})}/>
         </>}
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}
-        {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} mediaScope={managed?.userId??owner?.userId} {...{disabled,t}}/>}
+        {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage}
+          mediaScope={managed?.userId??owner?.userId} memberId={managed?.userId} accounts={accounts} language={settings.language}
+          open={open} canOpen={id=>!openable||openable.has(id)} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
         {page==='admin'&&owner?.panel}
       </div>
@@ -206,7 +248,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
       <p>{hub?t('Each embedded account profile uses its own persistent browser session. Sign in on the platform itself.','يستخدم كل ملف حساب مدمج جلسة متصفح مستقلة ودائمة. سجّل الدخول على المنصة نفسها.'):
         t('On web and mobile, profiles open in your browser and use its current session. Use the Windows app for isolated sessions and split screen.','على الويب والموبايل، تفتح الملفات في متصفحك وتستخدم جلسته الحالية. استخدم تطبيق ويندوز للجلسات المعزولة وتقسيم الشاشة.')}</p>
       <p>{t('Gmail and YouTube open in the system browser.','يتم فتح Gmail وYouTube في متصفح النظام.')}</p>
-      {!hub&&<p>{managed?t('Saved account profiles and drafts belong to your Social Hub membership. Media files stay in this browser.','ملفات الحسابات والمسودات محفوظة لحساب اشتراكك. ملفات الوسائط تبقى على المتصفح ده.'):
+      {!hub&&<p>{managed?t('Account profiles, drafts and attached draft images sync to your membership. The general media library stays in this browser.','الحسابات والمسودات والصور المرفقة بتتزامن مع اشتراكك. مكتبة الوسائط العامة بتفضل على المتصفح ده.'):
         t('Sharing this link shares the app. Saved profiles, drafts and files stay in this browser profile.','مشاركة الرابط تتيح فتح التطبيق. ملفات الحسابات والمسودات والوسائط المحفوظة تبقى في ملف المتصفح ده.')}</p>}
     </Modal>}
     {message&&<div className="toast" role="status">{message}<IconButton label={t('Dismiss','إغلاق')} click={()=>setMessage('')}><X size={16}/></IconButton></div>}

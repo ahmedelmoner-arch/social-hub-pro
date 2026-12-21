@@ -1,7 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {externalOnly,initialState,partition,stateSchema,webUrl} from '../shared/model.mjs';
+import {contentSchema,externalOnly,initialState,partition,stateSchema,webUrl} from '../shared/model.mjs';
+
+test('legacy drafts remain intact and scheduled drafts keep image references and publishing targets',()=>{
+  const legacy={id:randomUUID(),kind:'draft',title:'Legacy draft',body:'Caption',date:'2026-12-22'};
+  assert.deepEqual(contentSchema.parse(legacy),legacy);
+  const updated={...legacy,scheduledAt:'2026-12-22T14:00:00.000Z',remindMinutes:15,
+    images:[{id:randomUUID(),name:'cover.png'}],
+    targets:[{accountId:randomUUID(),mode:'automatic-requested',published:false}]};
+  assert.deepEqual(contentSchema.parse(updated),updated);
+  assert.equal(contentSchema.safeParse({...updated,targets:[updated.targets[0],updated.targets[0]]}).success,false);
+});
 
 test('persistent partitions remain stable and unique per account',()=>{
   const first=randomUUID();

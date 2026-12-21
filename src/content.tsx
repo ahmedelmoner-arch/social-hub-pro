@@ -1,54 +1,93 @@
-import {useEffect,useState} from 'react';
-import {ArrowDownToLine,CalendarDays,ChevronRight,FileText,Image,Plus,Trash2} from 'lucide-react';
-import {contentSchema} from '../shared/model.mjs';
-import type {Entry} from './types';
-import {IconButton,Modal} from './ui';
+import {useEffect,useRef,useState} from 'react';
+import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,FileText,Image,Plus,Trash2} from 'lucide-react';
+import type {Account,Entry} from './types';
+import {IconButton} from './ui';
 import type {Text} from './ui';
 import {addMedia,readMedia,removeMedia} from './media';
 import type {Media} from './media';
-const kinds={draft:['Draft','مسودة'],caption:['Caption','وصف'],hashtags:['Hashtags','وسوم'],reply:['Saved reply','رد محفوظ']} as const;
+import {DraftEditor,kinds} from './draft-editor';
+import type {QueuedImage} from './draft-editor';
+import {deleteDraftImages,uploadDraftImage} from './draft-images';
+import type {DraftImage,ImageScope} from './draft-images';
+import {draftDate,formattedSchedule,localDateTime} from './scheduling';
 
-export function Content({entries,save,disabled,t,report,mediaScope}:{
-  entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;mediaScope?:string;
+export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language}:{
+  entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
+  mediaScope?:string;memberId?:string;accounts:Account[];canOpen:(id:string)=>boolean;open:(account:Account)=>void;language:string;
 }){
   const [tab,setTab]=useState<'entries'|'calendar'|'media'>('entries');
   const [entry,setEntry]=useState<Entry|null>(null);
-  const [month,setMonth]=useState(new Date().toISOString().slice(0,7));
-  const shown=tab==='calendar'?entries.filter(item=>item.date&&item.date.startsWith(month)).sort((a,b)=>a.date.localeCompare(b.date)):entries;
+  const [month,setMonth]=useState(localDateTime(new Date()).date.slice(0,7));
+  const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
+  const staged=useRef(new Map<string,DraftImage>());
+  const scope:ImageScope={memberId,localId:mediaScope};
+  const shown=tab==='calendar'?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
+    .sort((a,b)=>(a.scheduledAt||a.date).localeCompare(b.scheduledAt||b.date)):entries;
+  const newDraft=()=>setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});
+
+  async function enableNotifications(){
+    if(typeof Notification==='undefined')return;
+    try{setPermission(await Notification.requestPermission());}
+    catch{report(t('Browser notifications are unavailable here.','تنبيهات المتصفح غير متاحة هنا.'));}
+  }
+  async function discardUnused(images:DraftImage[],next:Entry[]){
+    const active=new Set(next.flatMap(item=>item.images??[]).map(image=>image.id));
+    try{await deleteDraftImages(images.filter(image=>!active.has(image.id)),scope);}
+    catch{report(t('The draft was saved. Some unused image files could not be removed.','تم حفظ المسودة. تعذّر حذف بعض ملفات الصور غير المستخدمة.'));}
+  }
+  async function saveDraft(nextEntry:Entry,pending:QueuedImage[]){
+    const previous=entries.find(item=>item.id===nextEntry.id);
+    const next=previous?entries.map(item=>item.id===nextEntry.id?nextEntry:item):[...entries,nextEntry];
+    for(const item of pending){
+      if(staged.current.has(item.image.id))continue;
+      await uploadDraftImage(item.image,item.file,scope);
+      staged.current.set(item.image.id,item.image);
+    }
+    // A failed response can reach the browser after the server has committed.
+    // Keep newly uploaded files available for retry until a save is confirmed.
+    if(!await save(next))return false;
+    await discardUnused([...(previous?.images??[]),...staged.current.values()],next);
+    staged.current.clear();
+    return true;
+  }
+  async function removeDraft(item:Entry){
+    const next=entries.filter(other=>other.id!==item.id);
+    if(!await save(next))return false;
+    await discardUnused(item.images??[],next);
+    return true;
+  }
+
   return <>
-    <div className="heading"><div><h1>{t('Content studio','استوديو المحتوى')}</h1><p>{t('Prepare posts and plan your publishing calendar.','جهّز المنشورات وخطّط لتقويم النشر.')}</p></div>
-      <button className="primary" disabled={disabled} onClick={()=>setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''})}><Plus size={18}/>{t('New item','عنصر جديد')}</button></div>
-    <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
-      <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
+    <div className="heading"><div><h1>{t('Content studio','استوديو المحتوى')}</h1><p>{t('Prepare posts and plan your publishing calendar.','جهّز مسودات بالصور والكابشن، وخطّط لمواعيد النشر.')}</p></div>
+      <button className="primary" disabled={disabled} onClick={newDraft}><Plus size={18}/>{t('New item','عنصر جديد')}</button></div>
+    <div className="studio-toolbar">
+      <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
+        <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
+      {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
+    </div>
     {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
-      {tab==='calendar'&&<label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>}
-      {shown.length?shown.map(item=><button className="content-row" key={item.id} onClick={()=>setEntry(item)}>
-        <span className="stat-icon violet">{tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
-        <span><strong>{item.title}</strong><small>{t(kinds[item.kind][0],kinds[item.kind][1])}{item.date?' · '+item.date:''}</small></span><ChevronRight size={18}/>
-      </button>):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong></div>}
+      {tab==='calendar'&&<>
+        <label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>
+        <p className="hint"><Bell size={15}/>{t('Reminders appear while the app is running. Export a reminder to your device calendar for alerts when it is closed.','التذكير بيظهر والتطبيق مفتوح. صدّر الموعد لتقويم جهازك عشان يوصلك التنبيه وهو مقفول.')}</p>
+      </>}
+      {shown.length?shown.map(item=>{
+        const targets=item.targets??[];
+        const published=targets.filter(target=>target.published).length;
+        return <button className="content-row" key={item.id} onClick={()=>setEntry(item)}>
+          <span className="stat-icon violet">{tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
+          <span><strong>{item.title}</strong><small>{t(kinds[item.kind][0],kinds[item.kind][1])}{item.date||item.scheduledAt?' · '+formattedSchedule(item,language):''}
+            {item.images?.length?' · '+item.images.length+' '+t('images','صور'):''}
+            {targets.length?' · '+published+'/'+targets.length+' '+t('published','تم نشره'):''}</small></span>
+          <ChevronRight size={18}/>
+        </button>;
+      }):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong></div>}
     </section>}
-    {entry&&<Modal title={t('Content item','عنصر محتوى')} close={()=>setEntry(null)}><form className="form" onSubmit={async event=>{
-      event.preventDefault();
-      const parsed=contentSchema.safeParse(entry);
-      if(!parsed.success){report(t('Enter a valid title and content.','أدخل عنوانًا ومحتوى صالحًا.'));return;}
-      const next=entries.some(item=>item.id===entry.id)?entries.map(item=>item.id===entry.id?parsed.data:item):[...entries,parsed.data];
-      if(await save(next))setEntry(null);
-    }}>
-      <label>{t('Type','النوع')}<select value={entry.kind} onChange={event=>setEntry({...entry,kind:event.target.value as Entry['kind']})}>{Object.entries(kinds).map(([key,[en,ar]])=><option key={key} value={key}>{t(en,ar)}</option>)}</select></label>
-      <label>{t('Title','العنوان')}<input required maxLength={100} value={entry.title} onChange={event=>setEntry({...entry,title:event.target.value})}/></label>
-      <label>{t('Content','المحتوى')}<textarea rows={6} maxLength={50000} value={entry.body} onChange={event=>setEntry({...entry,body:event.target.value})}/></label>
-      <label>{t('Planned date','التاريخ المخطط')}<input type="date" value={entry.date} onChange={event=>setEntry({...entry,date:event.target.value})}/></label>
-      <p className="hint">{t('Copy your content to publish it on the platform.','انسخ المحتوى لنشره على المنصة.')}</p>
-      <div className="dialog-actions">
-        {entries.some(item=>item.id===entry.id)&&<button className="danger" type="button" disabled={disabled} onClick={async()=>{
-          if(confirm(t('Delete this content item?','حذف عنصر المحتوى؟'))&&await save(entries.filter(item=>item.id!==entry.id)))setEntry(null);
-        }}><Trash2 size={16}/>{t('Delete','حذف')}</button>}
-        <button type="button" className="secondary" onClick={()=>void navigator.clipboard.writeText(entry.body).then(()=>report(t('Copied','تم النسخ'))).catch(reason=>report(String(reason)))}>{t('Copy content','نسخ المحتوى')}</button>
-        <button className="primary" disabled={disabled}>{t('Save','حفظ')}</button>
-      </div>
-    </form></Modal>}
+    {entry&&<DraftEditor key={entry.id} item={entry} exists={entries.some(item=>item.id===entry.id)} {...{accounts,canOpen,scope,t,disabled,open,report}}
+      save={saveDraft} remove={()=>removeDraft(entry)} close={()=>setEntry(null)}/>}
   </>;
 }
+
+
 function MediaLibrary({t,report,mediaScope}:{t:Text;report:(message:string)=>void;mediaScope?:string}){
   const [media,setMedia]=useState<Media[]>([]);
   useEffect(()=>{void readMedia(mediaScope).then(setMedia).catch(reason=>report(String(reason)));},[report,mediaScope]);

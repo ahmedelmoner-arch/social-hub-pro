@@ -33,11 +33,19 @@ const short = z.string().trim().max(100);
 export const accountSchema = z.object({
   id:z.uuid(), name:short.min(1), group:short, url:z.string().max(2048).refine(webUrl),
   platform:z.enum(platforms.map(platform => platform.name)), color:z.string().regex(/^#[0-9a-f]{6}$/i),
-  icon:z.string().trim().max(8), favorite:z.boolean(), muted:z.boolean()
+  icon:z.string().trim().max(8), favorite:z.boolean(), muted:z.boolean(),
+  publishPreference:z.enum(['manual','automatic-requested']).optional()
 });
 export const contentSchema = z.object({
   id:z.uuid(), kind:z.enum(['draft','caption','hashtags','reply']), title:short.min(1),
-  body:z.string().max(50000), date:z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/)
+  body:z.string().max(50000), date:z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
+  scheduledAt:z.iso.datetime().optional(),
+  remindMinutes:z.union([z.literal(0),z.literal(15),z.literal(30),z.literal(60),z.literal(1440)]).optional(),
+  images:z.array(z.object({id:z.uuid(),name:z.string().min(1).max(240)})).max(8)
+    .refine(items=>new Set(items.map(item=>item.id)).size===items.length).optional(),
+  targets:z.array(z.object({
+    accountId:z.uuid(), mode:z.enum(['manual','automatic-requested']), published:z.boolean()
+  })).max(1000).refine(items=>new Set(items.map(item=>item.accountId)).size===items.length).optional()
 });
 export const stateSchema = z.object({
   accounts:z.array(accountSchema).refine(accounts => new Set(accounts.map(a=>a.id)).size===accounts.length),

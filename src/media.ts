@@ -16,5 +16,6 @@ async function transaction<T>(mode:IDBTransactionMode,run:(store:IDBObjectStore)
   } finally {db.close();}
 }
 export const readMedia=(scope?:string)=>transaction<Media[]>('readonly',store=>store.getAll(),scope);
-export const addMedia=(file:File,scope?:string)=>transaction('readwrite',store=>store.put({id:crypto.randomUUID(),file}),scope);
+export const addMedia=(file:File,scope?:string,id:string=crypto.randomUUID())=>transaction('readwrite',store=>store.put({id,file}),scope);
+export const getMedia=(id:string,scope?:string)=>transaction<Media|undefined>('readonly',store=>store.get(id),scope);
 export const removeMedia=(id:string,scope?:string)=>transaction('readwrite',store=>store.delete(id),scope);
