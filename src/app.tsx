@@ -164,7 +164,7 @@ export function App(){
         {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
       </div>
-      {page!=='browser'&&<footer><ShieldCheck size={15}/>{t('Local workspace','مساحة عمل محلية')}<span>Social Hub Pro</span></footer>}
+      {page!=='browser'&&<footer><ShieldCheck size={15}/>{t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Moner','تصميم أحمد مونر')}</span></footer>}
     </main>
     {editor&&<AccountEditor initial={editor} existing={Boolean(existing)} {...{groups,disabled,t}} close={()=>setEditor(null)}
       save={async item=>{
@@ -183,7 +183,9 @@ export function App(){
     {modal==='help'&&<Modal title={t('Using Social Hub Pro','استخدام Social Hub Pro')} close={()=>setModal(null)}>
       <p>{hub?t('Each embedded account profile uses its own persistent browser session. Sign in on the platform itself.','يستخدم كل ملف حساب مدمج جلسة متصفح مستقلة ودائمة. سجّل الدخول على المنصة نفسها.'):
         t('On web and mobile, profiles open in your browser and use its current session. Use the Windows app for isolated sessions and split screen.','على الويب والموبايل، تفتح الملفات في متصفحك وتستخدم جلسته الحالية. استخدم تطبيق ويندوز للجلسات المعزولة وتقسيم الشاشة.')}</p>
-      <p>{t('Gmail and YouTube open in the system browser.','يتم فتح Gmail وYouTube في متصفح النظام.')}</p></Modal>}
+      <p>{t('Gmail and YouTube open in the system browser.','يتم فتح Gmail وYouTube في متصفح النظام.')}</p>
+      {!hub&&<p>{t('Sharing this link shares the app. Saved profiles, drafts and files stay in this browser profile.','مشاركة الرابط تتيح فتح التطبيق. ملفات الحسابات والمسودات والوسائط المحفوظة تبقى في ملف المتصفح ده.')}</p>}
+    </Modal>}
     {message&&<div className="toast" role="status">{message}<IconButton label={t('Dismiss','إغلاق')} click={()=>setMessage('')}><X size={16}/></IconButton></div>}
   </div>;
 }
