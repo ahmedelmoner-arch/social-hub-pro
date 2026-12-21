@@ -1,6 +1,6 @@
 # Social Hub Pro
 
-Designed by **Ahmed Moner**.
+Designed by **Ahmed Mounir**.
 
 Social Hub Pro is a local-first account organizer for Windows and a responsive installable web app for desktop and mobile browsers.
 

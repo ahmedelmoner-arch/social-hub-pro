@@ -164,7 +164,7 @@ export function App(){
         {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
       </div>
-      {page!=='browser'&&<footer><ShieldCheck size={15}/>{t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Moner','تصميم أحمد مونر')}</span></footer>}
+      {page!=='browser'&&<footer><ShieldCheck size={15}/>{t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}
     </main>
     {editor&&<AccountEditor initial={editor} existing={Boolean(existing)} {...{groups,disabled,t}} close={()=>setEditor(null)}
       save={async item=>{
