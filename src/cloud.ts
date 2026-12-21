@@ -1,0 +1,21 @@
+import {createClient} from '@supabase/supabase-js';
+import type {State} from './types';
+
+export const cloud=createClient(
+  'https://lpvcmqagvoakigszdnvg.supabase.co',
+  'sb_publishable_-1xuQUqOAt6RTQYTj_8skw_HdM-Q6KV'
+);
+export type Plan={id:string;name:string;account_limit:number;platforms:string[];price:number|null;currency:string|null;days:number;available:boolean};
+export type Member={user_id:string;username:string;plan_id:string;expires_at:string|null;enabled:boolean};
+export type Payment={id:string;name:string;instructions:string;enabled:boolean};
+export type Upgrade={id:string;user_id:string;plan_id:string;method_id:string;reference:string;price:number;currency:string;days:number;status:string};
+export type ManagedWorkspace={
+  userId:string;plan:Plan;
+  read:()=>Promise<State|null>;
+  save:(state:State)=>Promise<void>;
+  controls:React.ReactNode;
+};
+export function checked<T>({data,error}:{data:T;error:{message:string}|null}):T{
+  if(error)throw new Error(error.message);
+  return data;
+}

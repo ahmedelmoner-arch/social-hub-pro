@@ -1,0 +1,143 @@
+import {useCallback,useEffect,useState} from 'react';
+import type {FormEvent} from 'react';
+import {CreditCard,Layers3,Users,ClipboardList} from 'lucide-react';
+import {platforms} from '../shared/model.mjs';
+import {checked,cloud} from './cloud';
+import type {Member,Payment,Plan,Upgrade} from './cloud';
+
+type Tab='members'|'plans'|'payments'|'requests';
+const tabs=[['members','العملاء',Users],['plans','الخطط والأسعار',Layers3],['payments','طرق الدفع',CreditCard],['requests','طلبات الاشتراك',ClipboardList]] as const;
+export function Admin({signOut}:{signOut:()=>void}){
+  const [tab,setTab]=useState<Tab>('members');
+  const [members,setMembers]=useState<Member[]>([]);
+  const [plans,setPlans]=useState<Plan[]>([]);
+  const [payments,setPayments]=useState<Payment[]>([]);
+  const [requests,setRequests]=useState<Upgrade[]>([]);
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState('');
+  const load=useCallback(async()=>{
+    const result=await Promise.all([
+      cloud.from('hub_members').select('*').order('username'),
+      cloud.from('hub_plans').select('*'),
+      cloud.from('hub_payment_methods').select('*').order('name'),
+      cloud.from('hub_upgrade_requests').select('*').order('created_at',{ascending:false})
+    ]);
+    setMembers(checked(result[0])??[]);setPlans(checked(result[1])??[]);
+    setPayments(checked(result[2])??[]);setRequests(checked(result[3])??[]);
+  },[]);
+  useEffect(()=>{
+    document.documentElement.dir='rtl';document.documentElement.lang='ar';
+    void load().catch(error=>setStatus(error.message));
+  },[load]);
+  async function mutate(run:()=>Promise<void>,success='تم الحفظ'){
+    if(busy)return;
+    setBusy(true);setStatus('');
+    try {await run();await load();setStatus(success);}
+    catch(reason){setStatus(reason instanceof Error?reason.message:String(reason));}
+    finally {setBusy(false);}
+  }
+  function create(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=new FormData(form);
+    void mutate(async()=>{
+      const {error}=await cloud.functions.invoke('create-member',{body:{username:values.get('username'),password:values.get('password')}});
+      if(error){
+        const response=error.context;
+        const detail=response instanceof Response?await response.json().catch(()=>null):null;
+        throw new Error(detail?.error??'تعذّر إنشاء المستخدم');
+      }
+      form.reset();
+    },'تم إنشاء المستخدم بالخطة المجانية');
+  }
+  function updateMember(event:FormEvent<HTMLFormElement>,member:Member){
+    event.preventDefault();
+    const values=new FormData(event.currentTarget);
+    const planId=String(values.get('plan'));
+    const date=String(values.get('expires'));
+    if(planId!=='free'&&!date){setStatus('حدّد تاريخ انتهاء للخطة المدفوعة.');return;}
+    void mutate(async()=>{checked(await cloud.from('hub_members').update({
+      plan_id:planId,expires_at:planId==='free'?null:date+'T23:59:59.999Z',enabled:values.has('enabled')
+    }).eq('user_id',member.user_id).select('user_id').single());});
+  }
+  function updatePlan(event:FormEvent<HTMLFormElement>,plan:Plan){
+    event.preventDefault();
+    const values=new FormData(event.currentTarget);
+    const price=String(values.get('price')??'');
+    const currency=String(values.get('currency')??'').trim().toUpperCase();
+    void mutate(async()=>{checked(await cloud.from('hub_plans').update({
+      name:String(values.get('name')).trim(),account_limit:Number(values.get('limit')),
+      platforms:values.getAll('platform').map(String),days:Number(values.get('days')),
+      price:plan.id==='free'?0:price===''?null:Number(price),currency:currency||null,
+      available:plan.id==='free'||values.has('available')
+    }).eq('id',plan.id).select('id').single());});
+  }
+  function payment(event:FormEvent<HTMLFormElement>,existing?:Payment){
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=new FormData(form);
+    const row={name:String(values.get('name')).trim(),instructions:String(values.get('instructions')).trim(),enabled:values.has('enabled')};
+    void mutate(async()=>{
+      if(existing)checked(await cloud.from('hub_payment_methods').update(row).eq('id',existing.id).select('id').single());
+      else {checked(await cloud.from('hub_payment_methods').insert(row));form.reset();}
+    });
+  }
+  function review(request:Upgrade,status:'approved'|'rejected'){
+    if(!confirm(status==='approved'?'تأكيد استلام المبلغ وتفعيل الخطة؟':'رفض طلب الاشتراك؟'))return;
+    void mutate(async()=>{checked(await cloud.from('hub_upgrade_requests').update({status}).eq('id',request.id).eq('status','pending').select('id').single());});
+  }
+  return <>
+    <div className="heading"><div><h2>لوحة إدارة Social Hub Pro</h2><p>إدارة العملاء والخطط والمدفوعات</p></div><button className="secondary" onClick={signOut}>خروج</button></div>
+    <div className="segmented">{tabs.map(([key,label,Icon])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{label}</button>)}</div>
+    {status&&<p className="admin-status" role="status">{status}</p>}
+    {tab==='members'&&<>
+      <section className="settings-card"><h2>إضافة عميل</h2><form className="form" onSubmit={create}>
+        <div className="form-pair"><label>اسم المستخدم<input dir="ltr" name="username" required minLength={3} maxLength={32} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}" autoComplete="off"/></label>
+          <label>كلمة مرور العميل<input dir="ltr" name="password" type="password" minLength={12} maxLength={72} required autoComplete="new-password"/></label></div>
+        <button className="primary" disabled={busy}>إنشاء المستخدم</button></form></section>
+      {members.map(item=><section className="settings-card" key={item.user_id+item.plan_id+item.expires_at+item.enabled}><h2>{item.username}</h2>
+        <form className="form" onSubmit={event=>updateMember(event,item)}><div className="form-pair">
+          <label>الخطة<select name="plan" defaultValue={item.plan_id}>{plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></label>
+          <label>تاريخ الانتهاء (UTC)<input type="date" name="expires" defaultValue={item.expires_at?.slice(0,10)??''}/></label></div>
+          <label className="check"><input name="enabled" type="checkbox" defaultChecked={item.enabled}/>الحساب نشط</label>
+          <button className="secondary" disabled={busy}>حفظ الحساب</button></form>
+      </section>)}
+    </>}
+    {tab==='plans'&&<div className="admin-grid">{[...plans].sort((a,b)=>['free','bronze','silver','gold'].indexOf(a.id)-['free','bronze','silver','gold'].indexOf(b.id)).map(plan=><section className="settings-card" key={plan.id}>
+      <h2>{plan.name}</h2><form className="form" onSubmit={event=>updatePlan(event,plan)}>
+        <div className="form-pair"><label>اسم الخطة<input name="name" maxLength={80} required defaultValue={plan.name}/></label>
+          <label>الحد الأقصى للحسابات<input name="limit" type="number" required min={0} max={1000} defaultValue={plan.account_limit}/></label></div>
+        {plan.id!=='free'&&<>
+          <div className="form-pair"><label>السعر<input name="price" type="number" min="0" max="9999999999.99" step="0.01" defaultValue={plan.price??''}/></label>
+            <label>رمز العملة<input name="currency" dir="ltr" placeholder="EGP" pattern="[a-zA-Z]{3}" maxLength={3} defaultValue={plan.currency??''}/></label></div>
+          <label>مدة الاشتراك بالأيام<input name="days" type="number" required min={1} max={3650} defaultValue={plan.days}/></label>
+          <label className="check"><input name="available" type="checkbox" defaultChecked={plan.available}/>إتاحة الخطة للشراء</label>
+        </>}
+        <fieldset className="platform-checks"><legend>المنصات المسموحة</legend>{platforms.map(platform=><label key={platform.name} className="check">
+          <input name="platform" value={platform.name} type="checkbox" defaultChecked={plan.platforms.includes(platform.name)}/>{platform.name}</label>)}</fieldset>
+        <button className="primary" disabled={busy}>حفظ الخطة</button>
+      </form></section>)}</div>}
+    {tab==='payments'&&<>
+      <section className="settings-card"><h2>إضافة طريقة دفع</h2><PaymentForm busy={busy} submit={payment}/></section>
+      {payments.map(item=><section className="settings-card" key={item.id}><h2>{item.name}</h2><PaymentForm item={item} busy={busy} submit={payment}/></section>)}
+    </>}
+    {tab==='requests'&&<section className="settings-card"><h2>طلبات الاشتراك</h2>
+      {!requests.length&&<p>لسه مفيش طلبات.</p>}
+      {requests.map(item=><div className="notice" key={item.id}><strong>{members.find(member=>member.user_id===item.user_id)?.username} · {plans.find(plan=>plan.id===item.plan_id)?.name}</strong>
+        <p>{item.price} {item.currency} · {item.days} يوم · {payments.find(method=>method.id===item.method_id)?.name}</p>
+        <p>مرجع العملية: {item.reference}</p>
+        {item.status==='pending'?<div className="dialog-actions">
+          <button className="primary" disabled={busy} onClick={()=>review(item,'approved')}>تأكيد الدفع والتفعيل</button>
+          <button className="danger" disabled={busy} onClick={()=>review(item,'rejected')}>رفض</button>
+        </div>:<small>{item.status==='approved'?'تم التفعيل':'مرفوض'}</small>}
+      </div>)}</section>}
+  </>;
+}
+function PaymentForm({item,busy,submit}:{item?:Payment;busy:boolean;submit:(event:FormEvent<HTMLFormElement>,item?:Payment)=>void}){
+  return <form className="form" onSubmit={event=>submit(event,item)}>
+    <label>الاسم<input name="name" required maxLength={80} defaultValue={item?.name}/></label>
+    <label>تعليمات التحويل للعملاء<textarea name="instructions" required rows={3} maxLength={2000} defaultValue={item?.instructions}/></label>
+    <label className="check"><input type="checkbox" name="enabled" defaultChecked={item?.enabled??true}/>طريقة الدفع متاحة</label>
+    <button className="primary" disabled={busy}>حفظ طريقة الدفع</button>
+  </form>;
+}

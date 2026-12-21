@@ -9,6 +9,7 @@ import {Overview} from './overview';
 import {Browser} from './browser';
 import {Content} from './content';
 import {Settings} from './settings';
+import type {ManagedWorkspace} from './cloud';
 
 type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser';
 const pages={
@@ -19,7 +20,7 @@ const pages={
 const hub=window.hub;
 const storageKey='social-hub-workspace-v1';
 
-export function App(){
+export function App({managed}:{managed?:ManagedWorkspace}={}){
   const [state,setState]=useState<State>(initialState);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -45,8 +46,9 @@ export function App(){
   useEffect(()=>{
     async function load(){
       try {
-        const saved=hub?await hub.read():JSON.parse(localStorage.getItem(storageKey)??'null');
+        const saved=managed?await managed.read():hub?await hub.read():JSON.parse(localStorage.getItem(storageKey)??'null');
         if(saved) setState(stateSchema.parse(saved));
+        else if(managed) setState({...initialState,settings:{...initialState.settings,language:'ar'}});
         setReady(true);
       } catch(reason){setMessage(String(reason));}
     }
@@ -79,7 +81,8 @@ export function App(){
       if(typeof next==='function')setState(await next());
       else {
         const parsed=stateSchema.parse(next);
-        if(hub)await hub.save(parsed);
+        if(managed)await managed.save(parsed);
+        else if(hub)await hub.save(parsed);
         else localStorage.setItem(storageKey,JSON.stringify(parsed));
         setState(parsed);
       }
@@ -92,8 +95,22 @@ export function App(){
     if(next!=='browser')previous.current=next;
     setPage(next);setGroup(selectedGroup);setQuery('');
   }
-  function add(platform?:typeof platforms[number]){setEditor(newAccount(platform));}
+  const allowed=managed?platforms.filter(platform=>managed.plan.platforms.includes(platform.name)):platforms;
+  const limit=managed?.plan.account_limit??Infinity;
+  function add(platform?:typeof platforms[number]){
+    if(accounts.length>=limit||!allowed.length){
+      setMessage(t('Your plan has no remaining account slots.','وصلت للحد المتاح في خطتك. راجع الخطط للترقية.'));
+      return;
+    }
+    if(platform&&!allowed.some(item=>item.name===platform.name))return;
+    setEditor(newAccount(platform??allowed[0]));
+  }
   function open(item:Account){
+    const usable=accounts.filter(account=>allowed.some(platform=>platform.name===account.platform)).slice(0,limit);
+    if(managed&&!usable.some(account=>account.id===item.id)){
+      setMessage(t('This account is outside your current plan.','الحساب خارج حدود خطتك الحالية.'));
+      return;
+    }
     if(!hub){window.open(item.url,'_blank','noopener,noreferrer');return;}
     if(externalOnly(item.url)){void hub.action(item.id,'external').catch(reason=>setMessage(String(reason)));return;}
     setTabs(ids=>ids.includes(item.id)?ids:[...ids,item.id]);
@@ -148,6 +165,7 @@ export function App(){
             {settings.theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</IconButton>
           <span className="bell-wrap"><IconButton label={t('Notifications','الإشعارات')} click={()=>{setModal('notice');setUnread(0);}}><Bell size={19}/></IconButton>
             {unread>0&&<span className="unread">{unread}</span>}</span>
+          {managed&&<div className="member-tools">{managed.controls}</div>}
         </div>
       </header>
       <div className={'main-body'+(page==='browser'?' browser-body':'')}>
@@ -155,18 +173,18 @@ export function App(){
           <div className="heading"><div><h1>{page==='overview'?t('Workspace overview','نظرة عامة على مساحة العمل'):group||title(page)}</h1>
             <p>{t('Manage your social accounts from one place.','أدر حساباتك الاجتماعية من مكان واحد.')}</p></div>
             <button className="primary" disabled={disabled} onClick={()=>add()}><Plus size={18}/>{t('Add account','إضافة حساب')}</button></div>
-          {page==='overview'&&!query&&<Overview {...{accounts,groups,disabled,add,t}}/>}
+          {page==='overview'&&!query&&<Overview {...{accounts,groups,disabled,add,t}} allowed={managed?.plan.platforms}/>}
           <Accounts all={accounts} {...{visible,query,ready,disabled,open,move,t}}
             overview={page==='overview'} favorites={page==='favorites'} edit={setEditor} add={()=>add()} viewAll={()=>go('accounts')}
             pin={item=>void change({...state,accounts:accounts.map(other=>other.id===item.id?{...other,favorite:!other.favorite}:other)})}/>
         </>}
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}
-        {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} {...{disabled,t}}/>}
+        {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} mediaScope={managed?.userId} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
       </div>
-      {page!=='browser'&&<footer><ShieldCheck size={15}/>{t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}
+      {page!=='browser'&&<footer><ShieldCheck size={15}/>{managed?t('Member workspace','مساحة عمل المشترك'):t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}
     </main>
-    {editor&&<AccountEditor initial={editor} existing={Boolean(existing)} {...{groups,disabled,t}} close={()=>setEditor(null)}
+    {editor&&<AccountEditor initial={editor} existing={Boolean(existing)} {...{groups,disabled,t}} allowed={managed?.plan.platforms} close={()=>setEditor(null)}
       save={async item=>{
         const next=existing?accounts.map(other=>other.id===item.id?item:other):[...accounts,item];
         if(await change({...state,accounts:next})){setEditor(null);if(!existing)go('accounts');}
@@ -184,7 +202,8 @@ export function App(){
       <p>{hub?t('Each embedded account profile uses its own persistent browser session. Sign in on the platform itself.','يستخدم كل ملف حساب مدمج جلسة متصفح مستقلة ودائمة. سجّل الدخول على المنصة نفسها.'):
         t('On web and mobile, profiles open in your browser and use its current session. Use the Windows app for isolated sessions and split screen.','على الويب والموبايل، تفتح الملفات في متصفحك وتستخدم جلسته الحالية. استخدم تطبيق ويندوز للجلسات المعزولة وتقسيم الشاشة.')}</p>
       <p>{t('Gmail and YouTube open in the system browser.','يتم فتح Gmail وYouTube في متصفح النظام.')}</p>
-      {!hub&&<p>{t('Sharing this link shares the app. Saved profiles, drafts and files stay in this browser profile.','مشاركة الرابط تتيح فتح التطبيق. ملفات الحسابات والمسودات والوسائط المحفوظة تبقى في ملف المتصفح ده.')}</p>}
+      {!hub&&<p>{managed?t('Saved account profiles and drafts belong to your Social Hub membership. Media files stay in this browser.','ملفات الحسابات والمسودات محفوظة لحساب اشتراكك. ملفات الوسائط تبقى على المتصفح ده.'):
+        t('Sharing this link shares the app. Saved profiles, drafts and files stay in this browser profile.','مشاركة الرابط تتيح فتح التطبيق. ملفات الحسابات والمسودات والوسائط المحفوظة تبقى في ملف المتصفح ده.')}</p>}
     </Modal>}
     {message&&<div className="toast" role="status">{message}<IconButton label={t('Dismiss','إغلاق')} click={()=>setMessage('')}><X size={16}/></IconButton></div>}
   </div>;

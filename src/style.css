@@ -94,6 +94,16 @@ main{min-width:0;display:flex;flex-direction:column}
 .platform:hover{border-color:var(--accent);transform:translateY(-2px)}
 .platform .badge{width:34px;height:34px;border-radius:9px;font-size:19px}
 .empty{display:grid;justify-items:center;gap:8px;border-radius:12px;padding:24px 10px;text-align:center}
+.portal{width:min(1050px,100%);margin:auto;padding:26px 16px;display:grid;align-content:start;gap:16px}
+.portal-brand,.member-tools{display:flex;align-items:center;gap:8px}
+.portal-brand h1{font-size:24px}
+.auth-card{width:min(440px,100%);margin:30px auto 0}
+.portal footer{justify-content:center}
+.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+.admin-status,.payment-instructions{padding:9px 12px;border-radius:8px;background:var(--soft);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.platform-checks{display:grid;gap:4px;border:1px solid var(--line);padding:8px;border-radius:8px}
+.member-tools .secondary{min-height:32px;padding:4px 7px}
+@media(max-width:880px){.topbar:has(.member-tools){height:auto;min-height:54px;flex-wrap:wrap;padding-block:6px}.topbar:has(.member-tools) .top-actions{flex-wrap:wrap}.member-tools{flex-shrink:0}}
 .account-list,.content-list{display:grid;gap:8px}
 .account-row,.content-row{display:flex;align-items:center;gap:10px;border-radius:10px;padding:8px 12px;text-align:start;min-width:0}
 .account-open{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:start}

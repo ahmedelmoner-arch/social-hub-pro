@@ -10,9 +10,10 @@ export function newAccount(platform=platforms[0]):Account {
   return {id:crypto.randomUUID(),name:'',group:'',url:platform.url,platform:platform.name,color:platform.color,icon:platform.icon,favorite:false,muted:false};
 }
 
-export function AccountEditor({initial,existing,groups,disabled,save,remove,close,t}:{
+export function AccountEditor({initial,existing,groups,disabled,save,remove,close,t,allowed}:{
   initial:Account;existing:boolean;groups:string[];disabled:boolean;
   save:(account:Account)=>Promise<void>;remove:()=>Promise<void>;close:()=>void;t:Text;
+  allowed?:string[];
 }){
   const [account,setAccount]=useState(initial);
   const [error,setError]=useState('');
@@ -28,9 +29,10 @@ export function AccountEditor({initial,existing,groups,disabled,save,remove,clos
       <label>{t('Platform','المنصة')}<select value={account.platform} onChange={event=>{
         const platform=platforms.find(item=>item.name===event.target.value)!;
         setAccount({...account,platform:platform.name,url:platform.url,color:platform.color,icon:platform.icon});
-      }}>{platforms.map(item=><option key={item.name}>{item.name}</option>)}</select></label>
+      }}>{platforms.filter(item=>!allowed||allowed.includes(item.name)||item.name===account.platform)
+          .map(item=><option key={item.name} disabled={Boolean(allowed&&!allowed.includes(item.name))}>{item.name}</option>)}</select></label>
       <label>{t('Account name','اسم الحساب')}<input required autoFocus maxLength={100} value={account.name} onChange={event=>field('name',event.target.value)}/></label>
-      <label>{t('Website URL','رابط الموقع')}<input type="url" required value={account.url} onChange={event=>field('url',event.target.value)}/></label>
+      <label>{t('Website URL','رابط الموقع')}<input type="url" required readOnly={Boolean(allowed&&account.platform!=='Custom')} value={account.url} onChange={event=>field('url',event.target.value)}/></label>
       {externalOnly(account.url)&&<p className="hint"><ExternalLink size={15}/>{t('Opens in your system browser.','تُفتح في متصفح النظام.')}</p>}
       <label>{t('Group','المجموعة')}<input list="groups" maxLength={100} value={account.group} onChange={event=>field('group',event.target.value)}/>
         <datalist id="groups">{groups.map(item=><option key={item} value={item}/>)}</datalist></label>

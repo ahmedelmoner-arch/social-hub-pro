@@ -4,8 +4,8 @@ import {Badge} from './ui';
 import type {Text} from './ui';
 import type {Account} from './types';
 const shortcuts=platforms.filter(platform=>['Facebook','Instagram','TikTok','YouTube','LinkedIn','X (Twitter)','WhatsApp Web','Telegram Web'].includes(platform.name));
-export function Overview({accounts,groups,disabled,add,t}:{
-  accounts:Account[];groups:string[];disabled:boolean;add:(platform?:typeof platforms[number])=>void;t:Text;
+export function Overview({accounts,groups,disabled,add,t,allowed}:{
+  accounts:Account[];groups:string[];disabled:boolean;add:(platform?:typeof platforms[number])=>void;t:Text;allowed?:string[];
 }){
   const stats=[
     {Icon:Layers3,count:accounts.length,label:t('Total accounts','إجمالي الحسابات'),tone:'violet'},
@@ -27,7 +27,7 @@ export function Overview({accounts,groups,disabled,add,t}:{
     <div className="stats">{stats.map(({Icon,count,label,tone})=><div className="stat" key={tone}><span className={'stat-icon '+tone}><Icon size={21}/></span><div><strong>{count}</strong><p>{label}</p></div></div>)}</div>
     <section className="platform-section"><div className="section-head"><div><h2>{t('Add a platform','أضف منصة')}</h2><p>{t('Choose a platform to create an account profile.','اختر منصة لإنشاء ملف حساب.')}</p></div>
       <button className="text-button" disabled={disabled} onClick={()=>add()}>{t('All platforms','كل المنصات')}<ArrowRight size={16}/></button></div>
-      <div className="platform-grid">{shortcuts.map(platform=><button className="platform" key={platform.name} disabled={disabled} onClick={()=>add(platform)}>
+      <div className="platform-grid">{shortcuts.filter(platform=>!allowed||allowed.includes(platform.name)).map(platform=><button className="platform" key={platform.name} disabled={disabled} onClick={()=>add(platform)}>
         <Badge {...platform}/><span>{platform.name.replace(' (Twitter)','').replace(' Web','')}</span></button>)}</div>
     </section>
   </>;

@@ -4,6 +4,14 @@ Designed by **Ahmed Mounir**.
 
 Social Hub Pro is a local-first account organizer for Windows and a responsive installable web app for desktop and mobile browsers.
 
+## Hosted subscriptions
+
+The GitHub Pages deployment uses Supabase Auth and a private workspace scoped to each membership. The owner signs in with email and password. Create customer usernames and passwords in the administration dashboard. Customer accounts start on Free with one Facebook profile. Manage platform availability, account limits, prices, currency and duration under Plans. Bronze, Silver and Gold start unpublished with no prices.
+
+Add payment instructions and publish the paid plans. Customers submit a transfer reference. Approve it after verifying receipt to activate the selected plan and start its expiry period. The application records payment requests and approvals. Transfer processing takes place outside the app.
+
+Run the SQL migrations and deploy the two edge functions for a replacement Supabase project. Set the public project URL and publishable key in `src/cloud.ts` and update the production origin and Content Security Policy. The one-time owner activation digest and administrator email belong in the private database schema. Route setup links through the URL fragment and give each administrator control of their own password.
+
 ## Run locally
 
 Use Node.js 24 LTS or newer and npm. On Windows PowerShell use `npm.cmd` if your execution policy blocks `npm.ps1`.

@@ -8,8 +8,8 @@ import {addMedia,readMedia,removeMedia} from './media';
 import type {Media} from './media';
 const kinds={draft:['Draft','مسودة'],caption:['Caption','وصف'],hashtags:['Hashtags','وسوم'],reply:['Saved reply','رد محفوظ']} as const;
 
-export function Content({entries,save,disabled,t,report}:{
-  entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
+export function Content({entries,save,disabled,t,report,mediaScope}:{
+  entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;mediaScope?:string;
 }){
   const [tab,setTab]=useState<'entries'|'calendar'|'media'>('entries');
   const [entry,setEntry]=useState<Entry|null>(null);
@@ -20,7 +20,7 @@ export function Content({entries,save,disabled,t,report}:{
       <button className="primary" disabled={disabled} onClick={()=>setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''})}><Plus size={18}/>{t('New item','عنصر جديد')}</button></div>
     <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
       <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
-    {tab==='media'?<MediaLibrary {...{t,report}}/>:<section className="content-list">
+    {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
       {tab==='calendar'&&<label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>}
       {shown.length?shown.map(item=><button className="content-row" key={item.id} onClick={()=>setEntry(item)}>
         <span className="stat-icon violet">{tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
@@ -49,16 +49,16 @@ export function Content({entries,save,disabled,t,report}:{
     </form></Modal>}
   </>;
 }
-function MediaLibrary({t,report}:{t:Text;report:(message:string)=>void}){
+function MediaLibrary({t,report,mediaScope}:{t:Text;report:(message:string)=>void;mediaScope?:string}){
   const [media,setMedia]=useState<Media[]>([]);
-  useEffect(()=>{void readMedia().then(setMedia).catch(reason=>report(String(reason)));},[report]);
+  useEffect(()=>{void readMedia(mediaScope).then(setMedia).catch(reason=>report(String(reason)));},[report,mediaScope]);
   return <section className="content-list">
     <label className="secondary file-label"><Plus size={17}/>{t('Add images or videos','أضف صورًا أو فيديوهات')}<input type="file" accept="image/*,video/*" multiple onChange={async event=>{
       const files=Array.from(event.target.files??[]);
       event.target.value='';
-      try{for(const file of files)if(/^(image|video)\//.test(file.type))await addMedia(file);}
+      try{for(const file of files)if(/^(image|video)\//.test(file.type))await addMedia(file,mediaScope);}
       catch(reason){report(String(reason));}
-      finally{void readMedia().then(setMedia).catch(reason=>report(String(reason)));}
+      finally{void readMedia(mediaScope).then(setMedia).catch(reason=>report(String(reason)));}
     }}/></label>
     {media.map(item=><div className="content-row" key={item.id}><span className="stat-icon violet"><Image size={19}/></span><span><strong>{item.file.name}</strong><small>{Math.ceil(item.file.size/1024)} KB</small></span>
       <IconButton label={t('Download','تنزيل')} click={()=>{
@@ -66,7 +66,7 @@ function MediaLibrary({t,report}:{t:Text;report:(message:string)=>void}){
         const link=document.createElement('a');link.href=url;link.download=item.file.name;link.click();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
       }}><ArrowDownToLine size={17}/></IconButton>
-      <IconButton label={t('Delete','حذف')} click={()=>{if(confirm(t('Delete media file?','حذف ملف الوسائط؟')))void removeMedia(item.id).then(readMedia).then(setMedia).catch(reason=>report(String(reason)));}}><Trash2 size={17}/></IconButton></div>)}
+      <IconButton label={t('Delete','حذف')} click={()=>{if(confirm(t('Delete media file?','حذف ملف الوسائط؟')))void removeMedia(item.id,mediaScope).then(()=>readMedia(mediaScope)).then(setMedia).catch(reason=>report(String(reason)));}}><Trash2 size={17}/></IconButton></div>)}
     {!media.length&&<div className="empty"><strong>{t('No media files yet','لا توجد ملفات وسائط بعد')}</strong></div>}
   </section>;
 }
