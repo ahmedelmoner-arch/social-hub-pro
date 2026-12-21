@@ -10,6 +10,8 @@ import {stateSchema} from '../shared/model.mjs';
 import {Modal} from './ui';
 
 const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
+const requestedUsername=new URLSearchParams(location.search).get('username')??'';
+const suggestedUsername=/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(requestedUsername)?requestedUsername:'';
 const title='Social Hub Pro';
 function Frame({children}:{children:ReactNode}){
   return <main className="portal"><div className="portal-brand"><span className="brand-mark"><Layers3 size={23}/></span><h1>{title}</h1></div>{children}<footer>تصميم أحمد منير</footer></main>;
@@ -61,7 +63,7 @@ function Login(){
   }
   return <section className="settings-card auth-card"><h2>{setup?'إعداد حساب الأدمن':'تسجيل الدخول'}</h2>
     <form className="form" onSubmit={signIn}>
-      {!setup&&<label>اسم المستخدم أو بريد الأدمن<input name="username" required autoComplete="username" dir="ltr"/></label>}
+      {!setup&&<label>اسم المستخدم أو بريد الأدمن<input name="username" required defaultValue={suggestedUsername} autoComplete="username" dir="ltr"/></label>}
       <label>كلمة المرور<input name="password" type="password" minLength={setup?12:undefined} required autoComplete={setup?'new-password':'current-password'} dir="ltr"/></label>
       {setup&&<p className="hint">اختر كلمة مرور من 12 حرفًا على الأقل. رابط الإعداد صالح لمرة واحدة.</p>}
       {error&&<p role="alert" className="error">{error}</p>}
@@ -96,7 +98,7 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
   const logout=<button className="secondary" onClick={signOut}>خروج</button>;
   const issue=error||signOutError;
   if(!ready||issue)return <Frame><p>{issue||'جارٍ تحميل حسابك…'}</p>{issue&&<button className="secondary" onClick={()=>void refresh()}>إعادة المحاولة</button>}{logout}</Frame>;
-  if(owner)return <Frame><Admin signOut={signOut}/></Frame>;
+  if(owner)return <App owner={{userId,panel:<Admin/>,controls:logout}}/>;
   if(!member?.enabled)return <Frame><section className="settings-card"><h2>الحساب غير متاح</h2><p>تواصل مع مسؤول المنصة لتفعيل حسابك.</p>{logout}</section></Frame>;
   const expired=member.expires_at!==null&&Date.parse(member.expires_at)<=Date.now();
   const plan=plans.find(item=>item.id===(expired?'free':member.plan_id));

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Bell,ChevronRight,CircleHelp,FileText,Globe2,House,Layers3,Moon,PanelLeftClose,PanelLeftOpen,Plus,Search,Settings2,ShieldCheck,Star,Sun,X} from 'lucide-react';
 import {externalOnly,initialState,platforms,stateSchema} from '../shared/model.mjs';
+import type {ReactNode} from 'react';
 import type {Account,Notice,State} from './types';
 import {IconButton,Modal} from './ui';
 import type {Text} from './ui';
@@ -11,21 +12,22 @@ import {Content} from './content';
 import {Settings} from './settings';
 import type {ManagedWorkspace} from './cloud';
 
-type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser';
+type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser'|'admin';
 const pages={
   overview:[House,'Overview','نظرة عامة'],accounts:[Layers3,'All accounts','كل الحسابات'],
   favorites:[Star,'Favorites','المفضلة'],content:[FileText,'Content studio','استوديو المحتوى'],
-  settings:[Settings2,'Settings','الإعدادات'],browser:[Globe2,'Browser','المتصفح']
+  settings:[Settings2,'Settings','الإعدادات'],browser:[Globe2,'Browser','المتصفح'],
+  admin:[ShieldCheck,'Administration','لوحة الإدارة']
 } as const;
 const hub=window.hub;
 const storageKey='social-hub-workspace-v1';
 
-export function App({managed}:{managed?:ManagedWorkspace}={}){
+export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:string;panel:ReactNode;controls:ReactNode}}={}){
   const [state,setState]=useState<State>(initialState);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const busyRef=useRef(false);
-  const [page,setPage]=useState<Page>('overview');
+  const [page,setPage]=useState<Page>(owner?'admin':'overview');
   const previous=useRef<Page>('overview');
   const [collapsed,setCollapsed]=useState(false);
   const [query,setQuery]=useState('');
@@ -42,13 +44,14 @@ export function App({managed}:{managed?:ManagedWorkspace}={}){
   const t:Text=(en,ar)=>settings.language==='ar'?ar:en;
   const groups=[...new Set(accounts.map(item=>item.group).filter(Boolean))];
   const title=(key:Page)=>t(pages[key][1],pages[key][2]);
+  const workspaceKey=owner?storageKey+'-owner-'+owner.userId:storageKey;
 
   useEffect(()=>{
     async function load(){
       try {
-        const saved=managed?await managed.read():hub?await hub.read():JSON.parse(localStorage.getItem(storageKey)??'null');
+        const saved=managed?await managed.read():hub?await hub.read():JSON.parse(localStorage.getItem(workspaceKey)??'null');
         if(saved) setState(stateSchema.parse(saved));
-        else if(managed) setState({...initialState,settings:{...initialState.settings,language:'ar'}});
+        else if(managed||owner) setState({...initialState,settings:{...initialState.settings,language:'ar'}});
         setReady(true);
       } catch(reason){setMessage(String(reason));}
     }
@@ -83,7 +86,7 @@ export function App({managed}:{managed?:ManagedWorkspace}={}){
         const parsed=stateSchema.parse(next);
         if(managed)await managed.save(parsed);
         else if(hub)await hub.save(parsed);
-        else localStorage.setItem(storageKey,JSON.stringify(parsed));
+        else localStorage.setItem(workspaceKey,JSON.stringify(parsed));
         setState(parsed);
       }
       return true;
@@ -145,7 +148,7 @@ export function App({managed}:{managed?:ManagedWorkspace}={}){
     <aside className="sidebar" aria-label={t('Workspace navigation','التنقل في مساحة العمل')}>
       <div className="brand"><div className="brand-mark"><Layers3 size={23}/></div><div className="brand-text">Social Hub<span>PRO</span><small>{t('Your social workspace','مساحة عملك الاجتماعية')}</small></div></div>
       <div className="sidebar-main"><p className="eyebrow nav-label">{t('WORKSPACE','مساحة العمل')}</p>
-        <nav>{(['overview','accounts','favorites','content'] as const).map(nav)}{tabs.length>0&&nav('browser')}</nav>
+        <nav>{owner&&nav('admin')}{(['overview','accounts','favorites','content'] as const).map(nav)}{tabs.length>0&&nav('browser')}</nav>
         {groups.length>0&&<div className="groups"><p className="eyebrow nav-label">{t('ACCOUNT GROUPS','مجموعات الحسابات')}</p>
           {groups.map(name=><button key={name} className={'nav-item'+(group===name?' selected':'')} title={name} onClick={()=>go('accounts',name)}><span className="group-dot"/><span>{name}</span></button>)}</div>}
       </div>
@@ -165,7 +168,7 @@ export function App({managed}:{managed?:ManagedWorkspace}={}){
             {settings.theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</IconButton>
           <span className="bell-wrap"><IconButton label={t('Notifications','الإشعارات')} click={()=>{setModal('notice');setUnread(0);}}><Bell size={19}/></IconButton>
             {unread>0&&<span className="unread">{unread}</span>}</span>
-          {managed&&<div className="member-tools">{managed.controls}</div>}
+          {(managed||owner)&&<div className="member-tools">{managed?.controls??owner?.controls}</div>}
         </div>
       </header>
       <div className={'main-body'+(page==='browser'?' browser-body':'')}>
@@ -179,8 +182,9 @@ export function App({managed}:{managed?:ManagedWorkspace}={}){
             pin={item=>void change({...state,accounts:accounts.map(other=>other.id===item.id?{...other,favorite:!other.favorite}:other)})}/>
         </>}
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}
-        {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} mediaScope={managed?.userId} {...{disabled,t}}/>}
+        {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage} mediaScope={managed?.userId??owner?.userId} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
+        {page==='admin'&&owner?.panel}
       </div>
       {page!=='browser'&&<footer><ShieldCheck size={15}/>{managed?t('Member workspace','مساحة عمل المشترك'):t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}
     </main>

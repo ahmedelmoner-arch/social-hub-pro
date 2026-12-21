@@ -6,7 +6,7 @@ Social Hub Pro is a local-first account organizer for Windows and a responsive i
 
 ## Hosted subscriptions
 
-The GitHub Pages deployment uses Supabase Auth and a private workspace scoped to each membership. The owner signs in with email and password. Create customer usernames and passwords in the administration dashboard. Customer accounts start on Free with one Facebook profile. Manage platform availability, account limits, prices, currency and duration under Plans. Bronze, Silver and Gold start unpublished with no prices.
+The GitHub Pages deployment uses Supabase Auth and a private workspace scoped to each membership. The owner signs in with email and password and opens Administration from the platform sidebar. Create customer usernames and passwords in Administration, then copy the customer's sign-in link. It pre-fills the username and the customer supplies their password. Customer accounts start on Free with one Facebook profile. Manage platform availability, account limits, prices, currency and duration under Plans. Bronze, Silver and Gold start unpublished with no prices.
 
 Add payment instructions and publish the paid plans. Customers submit a transfer reference. Approve it after verifying receipt to activate the selected plan and start its expiry period. The application records payment requests and approvals. Transfer processing takes place outside the app.
 

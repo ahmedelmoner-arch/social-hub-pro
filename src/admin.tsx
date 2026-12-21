@@ -1,13 +1,13 @@
 import {useCallback,useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
-import {CreditCard,Layers3,Users,ClipboardList} from 'lucide-react';
+import {CreditCard,Layers3,Users,ClipboardList,Link} from 'lucide-react';
 import {platforms} from '../shared/model.mjs';
 import {checked,cloud} from './cloud';
 import type {Member,Payment,Plan,Upgrade} from './cloud';
 
 type Tab='members'|'plans'|'payments'|'requests';
 const tabs=[['members','العملاء',Users],['plans','الخطط والأسعار',Layers3],['payments','طرق الدفع',CreditCard],['requests','طلبات الاشتراك',ClipboardList]] as const;
-export function Admin({signOut}:{signOut:()=>void}){
+export function Admin(){
   const [tab,setTab]=useState<Tab>('members');
   const [members,setMembers]=useState<Member[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
@@ -15,6 +15,7 @@ export function Admin({signOut}:{signOut:()=>void}){
   const [requests,setRequests]=useState<Upgrade[]>([]);
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
+  const [share,setShare]=useState<{username:string;url:string}|null>(null);
   const load=useCallback(async()=>{
     const result=await Promise.all([
       cloud.from('hub_members').select('*').order('username'),
@@ -26,9 +27,15 @@ export function Admin({signOut}:{signOut:()=>void}){
     setPayments(checked(result[2])??[]);setRequests(checked(result[3])??[]);
   },[]);
   useEffect(()=>{
-    document.documentElement.dir='rtl';document.documentElement.lang='ar';
     void load().catch(error=>setStatus(error.message));
   },[load]);
+  async function copyLogin(username:string){
+    const url=new URL('./',location.href);
+    url.searchParams.set('username',username);
+    setShare({username,url:url.href});
+    try{await navigator.clipboard.writeText(url.href);setStatus('تم نسخ رابط دخول العميل');}
+    catch{setStatus('رابط دخول العميل جاهز للنسخ');}
+  }
   async function mutate(run:()=>Promise<void>,success='تم الحفظ'){
     if(busy)return;
     setBusy(true);setStatus('');
@@ -87,7 +94,7 @@ export function Admin({signOut}:{signOut:()=>void}){
     void mutate(async()=>{checked(await cloud.from('hub_upgrade_requests').update({status}).eq('id',request.id).eq('status','pending').select('id').single());});
   }
   return <>
-    <div className="heading"><div><h2>لوحة إدارة Social Hub Pro</h2><p>إدارة العملاء والخطط والمدفوعات</p></div><button className="secondary" onClick={signOut}>خروج</button></div>
+    <div className="heading"><div><h1>لوحة إدارة Social Hub Pro</h1><p>إدارة العملاء والخطط والمدفوعات</p></div></div>
     <div className="segmented">{tabs.map(([key,label,Icon])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{label}</button>)}</div>
     {status&&<p className="admin-status" role="status">{status}</p>}
     {tab==='members'&&<>
@@ -95,7 +102,9 @@ export function Admin({signOut}:{signOut:()=>void}){
         <div className="form-pair"><label>اسم المستخدم<input dir="ltr" name="username" required minLength={3} maxLength={32} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}" autoComplete="off"/></label>
           <label>كلمة مرور العميل<input dir="ltr" name="password" type="password" minLength={12} maxLength={72} required autoComplete="new-password"/></label></div>
         <button className="primary" disabled={busy}>إنشاء المستخدم</button></form></section>
-      {members.map(item=><section className="settings-card" key={item.user_id+item.plan_id+item.expires_at+item.enabled}><h2>{item.username}</h2>
+      {members.map(item=><section className="settings-card" key={item.user_id+item.plan_id+item.expires_at+item.enabled}>
+        <div className="section-head"><h2>{item.username}</h2><button className="secondary" disabled={!item.enabled} onClick={()=>void copyLogin(item.username)}><Link size={16}/>نسخ رابط الدخول</button></div>
+        {share?.username===item.username&&<div className="form"><label>رابط دخول العميل<input type="url" dir="ltr" value={share.url} readOnly onFocus={event=>event.currentTarget.select()}/></label></div>}
         <form className="form" onSubmit={event=>updateMember(event,item)}><div className="form-pair">
           <label>الخطة<select name="plan" defaultValue={item.plan_id}>{plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></label>
           <label>تاريخ الانتهاء (UTC)<input type="date" name="expires" defaultValue={item.expires_at?.slice(0,10)??''}/></label></div>
