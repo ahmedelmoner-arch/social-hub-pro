@@ -1,0 +1,52 @@
+import {z} from 'zod';
+
+export const platforms = [
+  ['Facebook','facebook.com','#1877f2','f'],['Facebook Pages','facebook.com/pages','#1877f2','f'],
+  ['Messenger','messenger.com','#0866ff','↗'],['Meta Business Suite','business.facebook.com','#0866ff','∞'],
+  ['Instagram','instagram.com','#d94682','◎'],['TikTok','tiktok.com','#20212a','♪'],
+  ['TikTok Studio','tiktok.com/tiktokstudio','#20212a','♪'],['YouTube','youtube.com','#f13949','▶',true],
+  ['YouTube Studio','studio.youtube.com','#f13949','▶',true],['LinkedIn','linkedin.com','#0a66c2','in'],
+  ['LinkedIn Company Pages','linkedin.com/company/setup/new/','#0a66c2','in'],
+  ['X (Twitter)','x.com','#242532','𝕏'],['WhatsApp Web','web.whatsapp.com','#139f65','◉'],
+  ['Telegram Web','web.telegram.org','#229ed9','➤'],['Threads','threads.com','#242532','@'],
+  ['Pinterest','pinterest.com','#c42040','p'],['Snapchat Web','web.snapchat.com','#775c00','◇'],
+  ['Reddit','reddit.com','#e04b24','●'],['Discord','discord.com/app','#5865f2','♟'],
+  ['Gmail','mail.google.com','#d3473d','M',true],['Custom','','#6654e8','↗']
+].map(([name, host, color, icon, external]) => ({name:String(name),url:host ? 'https://'+host : '',color:String(color),icon:String(icon),external:Boolean(external)}));
+
+export function webUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['http:','https:'].includes(url.protocol) && !url.username && !url.password ? url : null;
+  } catch { return null; }
+}
+
+export function externalOnly(value) {
+  const hostname = webUrl(value)?.hostname.toLowerCase().replace(/\.$/, '') ?? '';
+  return ['accounts.google.com','mail.google.com','youtube.com','youtu.be','youtube-nocookie.com'].some(domain =>
+    hostname === domain || hostname.endsWith('.' + domain));
+}
+
+export const partition = id => 'persist:social-hub-' + z.uuid().parse(id);
+
+const short = z.string().trim().max(100);
+export const accountSchema = z.object({
+  id:z.uuid(), name:short.min(1), group:short, url:z.string().max(2048).refine(webUrl),
+  platform:z.enum(platforms.map(platform => platform.name)), color:z.string().regex(/^#[0-9a-f]{6}$/i),
+  icon:z.string().trim().max(8), favorite:z.boolean(), muted:z.boolean()
+});
+export const contentSchema = z.object({
+  id:z.uuid(), kind:z.enum(['draft','caption','hashtags','reply']), title:short.min(1),
+  body:z.string().max(50000), date:z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/)
+});
+export const stateSchema = z.object({
+  accounts:z.array(accountSchema).refine(accounts => new Set(accounts.map(a=>a.id)).size===accounts.length),
+  content:z.array(contentSchema),
+  settings:z.object({
+    language:z.enum(['en','ar']), theme:z.enum(['light','dark','system']), compact:z.boolean(),
+    notifications:z.boolean(), focus:z.boolean(), suspend:z.boolean(), startup:z.boolean(), tray:z.boolean()
+  })
+});
+export const initialState = stateSchema.parse({accounts:[],content:[],settings:{
+  language:'en',theme:'light',compact:false,notifications:false,focus:false,suspend:true,startup:false,tray:false
+}});
