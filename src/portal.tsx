@@ -6,7 +6,9 @@ import {App} from './app';
 import {Admin} from './admin';
 import {cloud,checked} from './cloud';
 import type {Member,Payment,Plan,Upgrade} from './cloud';
-import {stateSchema} from '../shared/model.mjs';
+import {contentSchema,stateSchema} from '../shared/model.mjs';
+import {readDraftImage,uploadDraftImage} from './draft-images';
+import type {Entry} from './types';
 import {IconButton,Modal} from './ui';
 import {PublicPlans} from './public-plans';
 import {OwnerChallenge} from './owner-security';
@@ -15,6 +17,7 @@ const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
 const requestedUsername=new URLSearchParams(location.search).get('username')??'';
 const suggestedUsername=/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(requestedUsername)?requestedUsername:'';
 const title='Social Hub Pro';
+const workspaceConflict='مساحة العمل اتعدّلت من جهاز أو تبويب تاني. احتفظ بتعديلك وحدّث الصفحة قبل المحاولة.';
 function Frame({children,loginLink=false}:{children:ReactNode;loginLink?:boolean}){
   return <main className="portal">
     <header className="portal-header"><div className="portal-brand" dir="ltr"><span className="brand-mark"><Layers3 size={23}/></span><h1>{title}</h1></div>
@@ -154,7 +157,37 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
   const issue=error||signOutError;
   if(!ready||issue)return <Frame><p>{issue||'جارٍ تحميل حسابك…'}</p>{issue&&<button className="secondary" onClick={()=>void refresh()}>إعادة المحاولة</button>}{logout}</Frame>;
   if(ownerIdentity&&!owner)return <Frame><OwnerChallenge verified={()=>void refresh()} signOut={signOut}/></Frame>;
-  if(owner)return <App owner={{userId,panel:<Admin/>,controls:logout}}/>;
+  if(owner){
+    async function saveDrafts(content:Entry[]){
+      if(version.current===null){
+        const result=await cloud.from('hub_owner_studio').insert({user_id:userId,content}).select('version').single();
+        if(result.error?.code==='23505')throw new Error(workspaceConflict);
+        version.current=checked(result)!.version;
+        return;
+      }
+      const row=checked(await cloud.from('hub_owner_studio').update({content}).eq('user_id',userId).eq('version',version.current).select('version').maybeSingle());
+      if(!row)throw new Error(workspaceConflict);
+      version.current=row.version;
+    }
+    return <App owner={{
+      userId,panel:<Admin/>,controls:logout,saveDrafts,
+      readDrafts:async legacy=>{
+        const row=checked(await cloud.from('hub_owner_studio').select('content,version').eq('user_id',userId).maybeSingle());
+        version.current=row?.version??null;
+        if(row)return contentSchema.array().parse(row.content);
+        if(!legacy.length)return legacy;
+        const images=new Map(legacy.flatMap(entry=>entry.images??[]).map(image=>[image.id,image]));
+        for(const image of images.values()){
+          const blob=await readDraftImage(image,{localId:userId});
+          if(blob&&!await readDraftImage(image,{memberId:userId}).catch(()=>null)){
+            await uploadDraftImage(image,new File([blob],image.name,{type:blob.type}),{memberId:userId});
+          }
+        }
+        await saveDrafts(legacy);
+        return legacy;
+      }
+    }}/>;
+  }
   if(!member?.enabled)return <Frame><section className="settings-card"><h2>الحساب غير متاح</h2><p>تواصل مع مسؤول المنصة لتفعيل حسابك.</p>{logout}</section></Frame>;
   const expired=member.expires_at!==null&&Date.parse(member.expires_at)<=Date.now();
   const plan=plans.find(item=>item.id===(expired?'free':member.plan_id));
@@ -168,15 +201,14 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
         return row?stateSchema.parse(row.state):null;
       },
       save:async state=>{
-        const conflict='مساحة العمل اتعدّلت من جهاز أو تبويب تاني. احتفظ بتعديلك وحدّث الصفحة قبل المحاولة.';
         if(version.current===null){
           const result=await cloud.from('hub_workspaces').insert({user_id:userId,state}).select('version').single();
-          if(result.error?.code==='23505')throw new Error(conflict);
+          if(result.error?.code==='23505')throw new Error(workspaceConflict);
           version.current=checked(result)!.version;
           return;
         }
         const row=checked(await cloud.from('hub_workspaces').update({state}).eq('user_id',userId).eq('version',version.current).select('version').maybeSingle());
-        if(!row)throw new Error(conflict);
+        if(!row)throw new Error(workspaceConflict);
         version.current=row.version;
       },
       controls:<><button className="secondary plan-control" onClick={()=>setShowPlans(true)}><LayoutGrid size={15}/>{plan.name} · الخطط</button>{logout}</>

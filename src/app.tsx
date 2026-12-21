@@ -1,7 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Bell,ChevronRight,CircleHelp,FileText,Globe2,House,Layers3,Moon,PanelLeftClose,PanelLeftOpen,Plus,Search,Settings2,ShieldCheck,Star,Sun,X} from 'lucide-react';
 import {externalOnly,initialState,platforms,stateSchema} from '../shared/model.mjs';
-import type {ReactNode} from 'react';
 import type {Account,Notice,State} from './types';
 import {IconButton,Modal} from './ui';
 import type {Text} from './ui';
@@ -10,7 +9,7 @@ import {Overview} from './overview';
 import {Browser} from './browser';
 import {Content} from './content';
 import {Settings} from './settings';
-import type {ManagedWorkspace} from './cloud';
+import type {ManagedWorkspace,OwnerWorkspace} from './cloud';
 import {formattedSchedule,notifySchedule} from './scheduling';
 
 type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser'|'admin';
@@ -23,7 +22,7 @@ const pages={
 const hub=window.hub;
 const storageKey='social-hub-workspace-v1';
 
-export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:string;panel:ReactNode;controls:ReactNode}}={}){
+export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorkspace}={}){
   const [state,setState]=useState<State>(initialState);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -51,8 +50,9 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
     async function load(){
       try {
         const saved=managed?await managed.read():hub?await hub.read():JSON.parse(localStorage.getItem(workspaceKey)??'null');
-        if(saved) setState(stateSchema.parse(saved));
-        else if(managed||owner) setState({...initialState,settings:{...initialState.settings,language:'ar'}});
+        const current=saved?stateSchema.parse(saved):
+          managed||owner?{...initialState,settings:{...initialState.settings,language:'ar' as const}}:initialState;
+        setState(owner?{...current,content:await owner.readDrafts(current.content)}:current);
         setReady(true);
       } catch(reason){setMessage(String(reason));}
     }
@@ -126,7 +126,10 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
         const parsed=stateSchema.parse(next);
         if(managed)await managed.save(parsed);
         else if(hub)await hub.save(parsed);
-        else localStorage.setItem(workspaceKey,JSON.stringify(parsed));
+        else {
+          if(owner&&JSON.stringify(parsed.content)!==JSON.stringify(state.content))await owner.saveDrafts(parsed.content);
+          localStorage.setItem(workspaceKey,JSON.stringify(owner?{...parsed,content:[]}:parsed));
+        }
         setState(parsed);
       }
       return true;
@@ -223,7 +226,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:{userId:st
         </>}
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}
         {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage}
-          mediaScope={managed?.userId??owner?.userId} memberId={managed?.userId} accounts={accounts} language={settings.language}
+          mediaScope={managed?.userId??owner?.userId} memberId={managed?.userId??owner?.userId} accounts={accounts} language={settings.language}
           open={open} canOpen={id=>!openable||openable.has(id)} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
         {page==='admin'&&owner?.panel}
