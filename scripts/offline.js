@@ -5,8 +5,7 @@ self.addEventListener('install', event => {
     const url = new URL('./', self.registration.scope);
     const response = await fetch(url, {cache:'reload'});
     if (!response.ok) throw new Error('Unable to cache the app shell');
-    const html = await response.clone().text();
-    const assets = Array.from(html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g), match => new URL(match[1], url));
+    const assets = SHELL_ASSETS.map(path=>new URL(path,url));
     await cache.addAll([...assets, new URL('./manifest.webmanifest',url),new URL('./icon.svg',url),new URL('./icon-192.png',url),new URL('./icon-512.png',url)]);
     await cache.put(url,response);
     await self.skipWaiting();

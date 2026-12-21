@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
-import {CreditCard,Layers3,Users,ClipboardList,Link,Inbox,ShieldCheck} from 'lucide-react';
+import {ArrowUpLeft,CreditCard,Layers3,Users,ClipboardList,Link,Inbox,ShieldCheck,Search,UserPlus} from 'lucide-react';
 import {platforms} from '../shared/model.mjs';
 import {checked,cloud} from './cloud';
 import type {Lead,Member,Payment,Plan,Upgrade} from './cloud';
@@ -17,6 +17,8 @@ export function Admin(){
   const [leads,setLeads]=useState<Lead[]>([]);
   const [resetMember,setResetMember]=useState('');
   const [busy,setBusy]=useState(false);
+  const [loaded,setLoaded]=useState(false);
+  const [search,setSearch]=useState('');
   const [status,setStatus]=useState('');
   const [share,setShare]=useState<{username:string;url:string}|null>(null);
   const load=useCallback(async()=>{
@@ -30,6 +32,7 @@ export function Admin(){
     setMembers(checked(result[0])??[]);setPlans(checked(result[1])??[]);
     setPayments(checked(result[2])??[]);setRequests(checked(result[3])??[]);
     setLeads(checked(result[4])??[]);
+    setLoaded(true);
   },[]);
   useEffect(()=>{
     void load().catch(error=>setStatus(error.message));
@@ -111,21 +114,38 @@ export function Admin(){
       checked(result);
     });
   }
-  return <>
-    <div className="heading"><div><h1>لوحة إدارة Social Hub Pro</h1><p>إدارة العملاء والخطط والمدفوعات</p></div></div>
-    {(!plans.some(plan=>plan.id!=='free'&&plan.available)||!payments.some(method=>method.enabled))&&<div className="admin-status">
+  const metrics=[
+    {tab:'members',label:'العملاء النشطون',value:members.filter(item=>item.enabled).length,Icon:Users,tone:'violet'},
+    {tab:'leads',label:'طلبات انضمام جديدة',value:leads.filter(item=>item.status==='new').length,Icon:Inbox,tone:'teal'},
+    {tab:'requests',label:'تحويلات قيد المراجعة',value:requests.filter(item=>item.status==='pending').length,Icon:ClipboardList,tone:'amber'},
+    {tab:'plans',label:'الخطط المدفوعة المتاحة',value:plans.filter(item=>item.id!=='free'&&item.available).length,Icon:Layers3,tone:'blue'}
+  ] as const;
+  const visibleMembers=members.filter(item=>item.username.includes(search.trim().toLowerCase()));
+  return <section className="admin-workspace">
+    <div className="admin-masthead"><div><h1>لوحة إدارة Social Hub Pro</h1><p>تابع العملاء والاشتراكات والتحويلات من مكان واحد.</p></div>
+      <div className="admin-art" aria-hidden="true"><ShieldCheck size={79}/></div>
+    </div>
+    {loaded&&<div className="admin-metrics">{metrics.map(({tab:target,label,value,Icon,tone})=><button className="stat admin-metric" key={target} onClick={()=>setTab(target)}>
+      <span className={'stat-icon '+tone}><Icon size={20}/></span><span><strong>{value}</strong><small>{label}</small></span><ArrowUpLeft size={16} className="metric-arrow"/>
+    </button>)}</div>}
+    {loaded&&(!plans.some(plan=>plan.id!=='free'&&plan.available)||!payments.some(method=>method.enabled))&&<div className="admin-status admin-readiness">
       {!plans.some(plan=>plan.id!=='free'&&plan.available)&&<p>لتبدأ البيع، حدّد سعر خطة مدفوعة وفعّل إتاحتها من الخطط والأسعار.</p>}
       {!payments.some(method=>method.enabled)&&<p>أضف طريقة دفع فعّالة عشان العميل يقدر يرسل طلب ترقية.</p>}
     </div>}
-    <div className="segmented">{tabs.map(([key,label,Icon])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{label}</button>)}</div>
+    <div className="segmented admin-tabs" role="group" aria-label="أقسام لوحة الإدارة">{tabs.map(([key,label,Icon])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{label}</button>)}</div>
     {status&&<p className="admin-status" role="status">{status}</p>}
+    <div key={tab} className="admin-panel">
     {tab==='members'&&<>
-      <section className="settings-card"><h2>إضافة عميل</h2><form className="form" onSubmit={create}>
+      <section className="settings-card"><h2 className="card-title"><UserPlus size={20}/>إضافة عميل</h2><form className="form" onSubmit={create}>
         <div className="form-pair"><label>اسم المستخدم<input dir="ltr" name="username" required minLength={3} maxLength={32} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}" autoComplete="off"/></label>
           <label>كلمة مرور العميل<input dir="ltr" name="password" type="password" minLength={12} maxLength={72} required autoComplete="new-password"/></label></div>
         <button className="primary" disabled={busy}>إنشاء المستخدم</button></form></section>
-      {members.map(item=><section className="settings-card" key={item.user_id+item.plan_id+item.expires_at+item.enabled}>
-        <div className="section-head"><h2>{item.username}</h2><button className="secondary" disabled={!item.enabled} onClick={()=>void copyLogin(item.username)}><Link size={16}/>نسخ رابط الدخول</button></div>
+      {members.length>0&&<div className="heading member-list-heading"><h2>العملاء</h2>
+        <label className="search"><Search size={16}/><input type="search" aria-label="البحث عن عميل" placeholder="ابحث عن عميل" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+      </div>}
+      {search.trim()&&visibleMembers.length===0&&<p className="empty">مفيش عملاء مطابقين للبحث.</p>}
+      {visibleMembers.map(item=><section className="settings-card" key={item.user_id+item.plan_id+item.expires_at+item.enabled}>
+        <div className="section-head member-card-heading"><div><h2><bdi>{item.username}</bdi></h2><span className={'member-state'+(item.enabled?' active':'')}>{item.enabled?'نشط':'موقوف'}</span></div><button className="secondary" disabled={!item.enabled} onClick={()=>void copyLogin(item.username)}><Link size={16}/>نسخ رابط الدخول</button></div>
         {share?.username===item.username&&<div className="form"><label>رابط دخول العميل<input type="url" dir="ltr" value={share.url} readOnly onFocus={event=>event.currentTarget.select()}/></label></div>}
         <form className="form" onSubmit={event=>updateMember(event,item)}><div className="form-pair">
           <label>الخطة<select name="plan" defaultValue={item.plan_id}>{plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></label>
@@ -182,7 +202,8 @@ export function Admin(){
         </div>}
       </div>)}</section>}
     {tab==='security'&&<OwnerSecurity/>}
-  </>;
+    </div>
+  </section>;
 }
 function PaymentForm({item,busy,submit}:{item?:Payment;busy:boolean;submit:(event:FormEvent<HTMLFormElement>,item?:Payment)=>void}){
   return <form className="form" onSubmit={event=>submit(event,item)}>

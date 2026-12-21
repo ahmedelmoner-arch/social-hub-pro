@@ -15,7 +15,6 @@ export function Overview({accounts,groups,disabled,add,t,allowed}:{
   return <>
     <section className="hero">
       <div className="hero-content">
-        <div className="hero-label"><Layers3 size={15}/>{t('YOUR SOCIAL WORKSPACE','مساحة عملك الاجتماعية')}</div>
         <h2>{t('All your accounts.','كل حساباتك.')}<br/>{t('One workspace.','في مساحة واحدة.')}</h2>
         <p>{window.hub?t('Open your accounts side by side with separate sessions.','افتح حساباتك جنبًا إلى جنب بجلسات مستقلة.'):t('Organize your profiles and open them in your browser.','نظّم ملفات حساباتك وافتحها في متصفحك.')}</p>
         <button className="hero-button" disabled={disabled} onClick={()=>add()}><Plus size={17}/>{t('Add an account','أضف حسابًا')}<ArrowRight size={16}/></button>

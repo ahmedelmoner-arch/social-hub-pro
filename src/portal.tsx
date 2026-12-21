@@ -1,13 +1,13 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {Layers3} from 'lucide-react';
+import {ArrowDown,Eye,EyeOff,Layers3,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} from 'lucide-react';
 import {App} from './app';
 import {Admin} from './admin';
 import {cloud,checked} from './cloud';
 import type {Member,Payment,Plan,Upgrade} from './cloud';
 import {stateSchema} from '../shared/model.mjs';
-import {Modal} from './ui';
+import {IconButton,Modal} from './ui';
 import {PublicPlans} from './public-plans';
 import {OwnerChallenge} from './owner-security';
 
@@ -15,8 +15,14 @@ const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
 const requestedUsername=new URLSearchParams(location.search).get('username')??'';
 const suggestedUsername=/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(requestedUsername)?requestedUsername:'';
 const title='Social Hub Pro';
-function Frame({children}:{children:ReactNode}){
-  return <main className="portal"><div className="portal-brand"><span className="brand-mark"><Layers3 size={23}/></span><h1>{title}</h1></div>{children}<footer>تصميم أحمد منير</footer></main>;
+function Frame({children,loginLink=false}:{children:ReactNode;loginLink?:boolean}){
+  return <main className="portal">
+    <header className="portal-header"><div className="portal-brand" dir="ltr"><span className="brand-mark"><Layers3 size={23}/></span><h1>{title}</h1></div>
+      {loginLink&&<a className="secondary portal-login-link" href="#login">تسجيل الدخول</a>}
+    </header>
+    {children}
+    <footer><span>Social Hub Pro</span><span>تصميم أحمد منير</span></footer>
+  </main>;
 }
 export function Portal(){
   const [session,setSession]=useState<Session|null>(null);
@@ -33,7 +39,7 @@ export function Portal(){
   },[session]);
   if(!loaded)return <Frame><p>جارٍ تجهيز تسجيل الدخول…</p></Frame>;
   if(session)return <SignedIn key={session.user.id} userId={session.user.id} signOut={()=>void cloud.auth.signOut().then(({error})=>{if(error)setProblem(error.message);})} signOutError={problem}/>;
-  return <Frame><Login/></Frame>;
+  return <Frame loginLink={!setupCode&&!suggestedUsername}><Login/></Frame>;
 }
 function Login(){
   const [setup,setSetup]=useState(Boolean(setupCode));
@@ -41,6 +47,8 @@ function Login(){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [showPassword,setShowPassword]=useState(false);
+  const landing=!setup&&!recovery&&!suggestedUsername;
   async function signIn(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(busy)return;
@@ -71,21 +79,50 @@ function Login(){
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setBusy(false);}
   }
-  return <><section className="settings-card auth-card"><h2>{setup?'إعداد حساب الأدمن':recovery?'استعادة كلمة مرور الأدمن':'تسجيل الدخول'}</h2>
+  const heading=setup?'إعداد حساب الأدمن':recovery?'استعادة كلمة مرور الأدمن':'تسجيل الدخول';
+  return <>
+    <div className={'login-layout'+(landing?'':' login-layout-single')}>
+      {landing&&<section className="auth-feature" aria-labelledby="landing-title">
+        <div className="auth-feature-copy">
+          <h2 id="landing-title">حساباتك الاجتماعية.<br/><span>في مساحة واحدة.</span></h2>
+          <p>نظّم حساباتك ومجموعاتك، جهّز محتواك، واختار الخطة المناسبة لطريقة شغلك.</p>
+          <a href="#plans" className="feature-link">استكشف الخطط<ArrowDown size={17}/></a>
+        </div>
+        <div className="auth-sculpture" aria-hidden="true"/>
+        <div className="auth-platforms" aria-hidden="true"><span>f</span><span>◎</span><span>▶</span><span>in</span></div>
+      </section>}
+      <section id="login" className="settings-card auth-card" aria-labelledby="login-title">
+    <div className="auth-card-head"><span className="stat-icon violet" aria-hidden="true">{setup||recovery?<LockKeyhole size={22}/>:<LogIn size={22}/>}</span>
+      <h2 id="login-title">{heading}</h2>
+      {!setup&&!recovery&&<p>ادخل ببيانات حسابك للوصول إلى مساحة العمل.</p>}
+    </div>
     <form className="form" onSubmit={signIn}>
       {!setup&&!recovery&&<label>اسم المستخدم أو بريد الأدمن<input name="username" required defaultValue={suggestedUsername} autoComplete="username" dir="ltr"/></label>}
       {recovery&&<label>رمز استعادة الأدمن<input name="recovery" pattern="[a-fA-F0-9]{64}" required autoComplete="off" dir="ltr"/></label>}
-      <label>{recovery?'كلمة المرور الجديدة':'كلمة المرور'}<input key={recovery?'recovery-password':'password'} name="password" type="password" minLength={setup||recovery?12:undefined} required autoComplete={setup||recovery?'new-password':'current-password'} dir="ltr"/></label>
+      <div className="password-group">
+        <label htmlFor="portal-password">{recovery?'كلمة المرور الجديدة':'كلمة المرور'}</label>
+        <div className="password-field" dir="ltr">
+          <input id="portal-password" key={recovery?'recovery-password':'password'} name="password" type={showPassword?'text':'password'} minLength={setup||recovery?12:undefined} required autoComplete={setup||recovery?'new-password':'current-password'}/>
+          <IconButton label={showPassword?'إخفاء كلمة المرور':'إظهار كلمة المرور'} pressed={showPassword} click={()=>setShowPassword(value=>!value)}>
+            {showPassword?<EyeOff size={18}/>:<Eye size={18}/>}
+          </IconButton>
+        </div>
+      </div>
       {setup&&<p className="hint">اختر كلمة مرور من 12 حرفًا على الأقل. رابط الإعداد صالح لمرة واحدة.</p>}
       {error&&<p role="alert" className="error">{error}</p>}
       {notice&&<p role="status">{notice}</p>}
-      <button className="primary" disabled={busy}>{setup?'تفعيل حساب الأدمن':recovery?'تغيير كلمة المرور':'دخول'}</button>
-      {!setup&&<button type="button" className="text-button" disabled={busy} onClick={()=>{setRecovery(value=>!value);setError('');setNotice('');}}>
+      <button className="primary auth-submit" disabled={busy}>{busy?<span className="spinner" aria-hidden="true"/>:<LogIn size={17}/>}
+        {setup?'تفعيل حساب الأدمن':recovery?'تغيير كلمة المرور':'دخول'}
+      </button>
+      {!setup&&<button type="button" className="text-button auth-recovery" disabled={busy} onClick={()=>{setRecovery(value=>!value);setShowPassword(false);setError('');setNotice('');}}>
         {recovery?'العودة إلى تسجيل الدخول':'استعادة كلمة مرور الأدمن'}
       </button>}
-      {!setup&&!recovery&&!suggestedUsername&&<a href="#plans" className="text-button">شوف الخطط واطلب اشتراك</a>}
     </form>
-  </section>{!setup&&!recovery&&!suggestedUsername&&<PublicPlans/>}</>;
+    {landing&&<p className="auth-footnote"><ShieldCheck size={16}/> سجّل الدخول بحساب Social Hub Pro، وبيانات دخول منصات السوشيال بتدخلها على المنصات نفسها.</p>}
+      </section>
+    </div>
+    {landing&&<PublicPlans/>}
+  </>;
 }
 function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;signOutError:string}){
   const [owner,setOwner]=useState(false);
@@ -142,7 +179,7 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
         if(!row)throw new Error(conflict);
         version.current=row.version;
       },
-      controls:<><button className="secondary" onClick={()=>setShowPlans(true)}>{plan.name} · الخطط</button>{logout}</>
+      controls:<><button className="secondary plan-control" onClick={()=>setShowPlans(true)}><LayoutGrid size={15}/>{plan.name} · الخطط</button>{logout}</>
     }}/>
     {showPlans&&<UpgradePlans plans={plans} member={member} close={()=>setShowPlans(false)}/>}
   </>;

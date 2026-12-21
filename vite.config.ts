@@ -12,8 +12,10 @@ export default defineConfig({
       apply:'build',
       generateBundle(_options,bundle){
         const source=readFileSync(new URL('./scripts/offline.js',import.meta.url),'utf8');
-        const version=createHash('sha256').update(Object.keys(bundle).sort().join('\n')).update(source).digest('hex').slice(0,16);
-        this.emitFile({type:'asset',fileName:'sw.js',source:source.replace('SHELL_VERSION',version)});
+        const files=Object.keys(bundle).sort();
+        const version=createHash('sha256').update(files.join('\n')).update(source).digest('hex').slice(0,16);
+        const assets=JSON.stringify(files.filter(file=>file.startsWith('assets/')));
+        this.emitFile({type:'asset',fileName:'sw.js',source:source.replace('SHELL_VERSION',version).replace('SHELL_ASSETS',assets)});
       }
     }
   ],
