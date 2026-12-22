@@ -12,7 +12,8 @@ export const cloud=createClient(
 export type Plan={id:string;name:string;account_limit:number;platforms:string[];price:number|null;currency:string|null;days:number;available:boolean;localai_enabled:boolean};
 export type Member={user_id:string;username:string;plan_id:string;expires_at:string|null;enabled:boolean};
 export type Payment={id:string;name:string;instructions:string;enabled:boolean};
-export type Upgrade={id:string;user_id:string;plan_id:string;method_id:string;reference:string;price:number;currency:string;days:number;status:string;reviewed_at?:string|null};
+export type Upgrade={id:string;user_id:string;plan_id:string;method_id:string;reference:string;price:number;currency:string;days:number;status:string;reviewed_at?:string|null;
+  receipt_path:string|null;payment_verified:boolean;review_note:string|null};
 export type Lead={id:string;name:string;email:string;plan_id:string;status:'new'|'contacted'|'closed';created_at:string};
 export type ManagedWorkspace={
   userId:string;plan:Plan;

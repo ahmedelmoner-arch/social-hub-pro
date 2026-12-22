@@ -12,6 +12,7 @@ import {IconButton,Modal} from './ui';
 import {PublicPlans} from './public-plans';
 import {OwnerChallenge} from './owner-security';
 import {browserPasskeys,passkeyMessage} from './passkeys';
+import {PaymentReceipt,receiptMaxBytes,receiptTypes} from './payment-receipt';
 
 const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
 const requestedUsername=new URLSearchParams(location.search).get('username')??'';
@@ -241,6 +242,9 @@ function UpgradePlans({plans,member,close}:{plans:Plan[];member:Member;close:()=
   const [methods,setMethods]=useState<Payment[]>([]);
   const [requests,setRequests]=useState<Upgrade[]>([]);
   const [method,setMethod]=useState('');
+  const [selectedPlan,setSelectedPlan]=useState('');
+  const [receipt,setReceipt]=useState<File|null>(null);
+  const [preview,setPreview]=useState<string|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [ready,setReady]=useState(false);
@@ -248,7 +252,7 @@ function UpgradePlans({plans,member,close}:{plans:Plan[];member:Member;close:()=
     try {
       const [payments,history]=await Promise.all([
         cloud.from('hub_payment_methods').select('*').eq('enabled',true),
-        cloud.from('hub_upgrade_requests').select('id,user_id,plan_id,method_id,reference,price,currency,days,status').eq('user_id',member.user_id).order('created_at',{ascending:false})
+        cloud.from('hub_upgrade_requests').select('id,user_id,plan_id,method_id,reference,price,currency,days,status,receipt_path,payment_verified,review_note').eq('user_id',member.user_id).order('created_at',{ascending:false})
       ]);
       setMethods(checked(payments)??[]);setRequests(checked(history)??[]);
     }catch(reason){
@@ -258,33 +262,68 @@ function UpgradePlans({plans,member,close}:{plans:Plan[];member:Member;close:()=
   },[member.user_id]);
   useEffect(()=>{void reload();},[reload]);
   const available=plans.filter(item=>item.available&&item.id!=='free');
+  const plan=available.find(item=>item.id===selectedPlan)??available[0];
   async function request(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(busy)return;
+    if(busy||!plan||!receipt)return;
     setBusy(true);setError('');
     const form=event.currentTarget;
     const data=new FormData(form);
     try{
-      checked(await cloud.from('hub_upgrade_requests').insert({
-        plan_id:String(data.get('plan')),method_id:method,reference:String(data.get('reference')).trim()
-      }));
-      form.reset();setMethod('');await reload();
+      const payload=new FormData();
+      payload.set('plan',plan.id);payload.set('method',method);payload.set('reference',String(data.get('reference')).trim());
+      payload.set('price',String(plan.price));payload.set('currency',plan.currency??'');payload.set('receipt',receipt);
+      const response=await cloud.functions.invoke('submit-payment',{body:payload});
+      if(response.error){
+        const context=response.error.context;
+        const detail=context instanceof Response?await context.json().catch(()=>null):null;
+        const messages:Record<string,string>={
+          pending_request:'عندك طلب بالفعل قيد المراجعة. راجع حالة الطلب أسفل الصفحة.',
+          reference_used:'رقم التحويل ده اتستخدم قبل كده لنفس طريقة الدفع.',
+          quote_changed:'السعر أو العملة اتغيّروا. حدّث الصفحة قبل إعادة إرسال الطلب.',
+          method_unavailable:'طريقة الدفع دي غير متاحة حاليًا.',
+          invalid_receipt:'ارفع صورة إيصال صحيحة بصيغة PNG أو JPG أو WebP لحد ٥ ميجابايت.',
+          invalid_payment:'راجع رقم التحويل والخطة وطريقة الدفع.',
+          membership_required:'حساب المشترك غير متاح حاليًا. تواصل مع إدارة المنصة.'
+        };
+        throw new Error(messages[detail?.error]??'تعذّر إرسال الطلب. راجع سجل الطلبات قبل ما تعيد المحاولة.');
+      }
+      form.reset();setMethod('');setReceipt(null);await reload();
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setBusy(false);}
   }
-  return <Modal title="الخطط والاشتراك" close={close}>
+  return <Modal title="الخطط والاشتراك" close={()=>{if(!busy)close();}}>
     <p className="hint">خطط الويب بتحدد عدد ملفات الحسابات المحفوظة. عزل جلسات تسجيل الدخول متاح في تطبيق ويندوز.</p>
     {available.map(plan=><div className="notice" key={plan.id}><strong>{plan.name} · {plan.price} {plan.currency}</strong>
       <p>{plan.account_limit} حساب · {plan.days} يوم</p><small>{plan.platforms.join('، ')}</small></div>)}
     {ready&&(!available.length||!methods.length)&&<p>الترقية مش متاحة حاليًا.</p>}
     {available.length>0&&methods.length>0&&!requests.some(item=>item.status==='pending')&&<form className="form" onSubmit={request}>
-      <label>اختر الخطة<select name="plan" required>{available.map(plan=><option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></label>
-      <label>طريقة الدفع<select required value={method} onChange={event=>setMethod(event.target.value)}><option value="">اختر طريقة الدفع</option>{methods.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      {method&&<p className="payment-instructions">{methods.find(item=>item.id===method)?.instructions}</p>}
-      <label>رقم العملية بعد التحويل<input name="reference" required maxLength={180}/></label>
-      <button className="primary" disabled={busy}>إرسال للمراجعة</button>
+      <label>اختر الخطة<select name="plan" required disabled={busy} value={plan?.id??''}
+        onChange={event=>setSelectedPlan(event.target.value)}>{available.map(plan=><option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></label>
+      <label>طريقة الدفع<select required value={method} disabled={busy} onChange={event=>setMethod(event.target.value)}><option value="">اختر طريقة الدفع</option>{methods.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      {method&&plan&&<div className="payment-instructions"><strong>المبلغ المطلوب · <bdi>{plan.price} {plan.currency}</bdi></strong>
+        <p>{methods.find(item=>item.id===method)?.instructions}</p></div>}
+      <label>رقم العملية بعد التحويل<input name="reference" required maxLength={180} disabled={busy}/></label>
+      <label>صورة إيصال التحويل<input type="file" accept={receiptTypes.join(',')} required disabled={busy} onChange={event=>{
+        const file=event.target.files?.[0]??null;
+        if(file&&(!receiptTypes.includes(file.type)||file.size<1||file.size>receiptMaxBytes)){
+          event.target.value='';setReceipt(null);setError('ارفع صورة PNG أو JPG أو WebP حجمها لحد ٥ ميجابايت.');
+          return;
+        }
+        setReceipt(file);setError('');
+      }}/></label>
+      <p className="hint">خلّي رقم العملية والمبلغ ظاهرين في الإيصال، وغطّي أي بيانات حساسة تانية. الطلب يتفعّل بعد مراجعة الإدارة.</p>
+      <button className="primary" disabled={busy||!receipt}>{busy?'جارٍ رفع الإيصال…':'إرسال الإيصال للمراجعة'}</button>
     </form>}
-    {requests.map(item=><div className="notice" key={item.id}>{plans.find(plan=>plan.id===item.plan_id)?.name} · {item.price} {item.currency} · {item.status==='pending'?'قيد المراجعة':item.status==='approved'?'تم التفعيل':'مرفوض'}</div>)}
+    {requests.map(item=><div className="notice" key={item.id}>
+      <strong>{plans.find(plan=>plan.id===item.plan_id)?.name} · {item.price} {item.currency} · {item.status==='pending'?'قيد المراجعة':item.status==='approved'?'تم التفعيل':'مرفوض'}</strong>
+      <small>رقم العملية · <bdi>{item.reference}</bdi></small>
+      {item.review_note&&<p>{item.review_note}</p>}
+      {item.receipt_path&&<button className="text-button" type="button" onClick={()=>setPreview(preview===item.id?null:item.id)}>
+        {preview===item.id?'إخفاء الإيصال':'عرض الإيصال'}
+      </button>}
+      {item.receipt_path&&preview===item.id&&<PaymentReceipt path={item.receipt_path}/>}
+    </div>)}
     {error&&<p className="error" role="alert">{error}</p>}
   </Modal>;
 }

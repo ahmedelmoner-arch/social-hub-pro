@@ -6,6 +6,8 @@ import {planPricing} from '../shared/plan-pricing.mjs';
 import {checked,cloud} from './cloud';
 import type {Lead,Member,Payment,Plan,Upgrade} from './cloud';
 import {OwnerSecurity} from './owner-security';
+import {PaymentReceipt} from './payment-receipt';
+import {Modal} from './ui';
 
 type Tab='members'|'plans'|'payments'|'requests'|'leads'|'security';
 type RenewalFilter='all'|'expiring'|'expired';
@@ -34,6 +36,8 @@ export function Admin(){
   const [renewal,setRenewal]=useState<RenewalFilter>('all');
   const [status,setStatus]=useState('');
   const [share,setShare]=useState<{username:string;url:string}|null>(null);
+  const [reviewTarget,setReviewTarget]=useState<{request:Upgrade;status:'approved'|'rejected'}|null>(null);
+  const [visibleReceipt,setVisibleReceipt]=useState<string|null>(null);
   const load=useCallback(async()=>{
     const result=await Promise.all([
       cloud.from('hub_members').select('*').order('username'),
@@ -138,12 +142,21 @@ export function Admin(){
       else {checked(await cloud.from('hub_payment_methods').insert(row));form.reset();}
     });
   }
-  function review(request:Upgrade,status:'approved'|'rejected'){
-    if(!confirm(status==='approved'?'تأكيد استلام المبلغ وتفعيل الخطة؟':'رفض طلب الاشتراك؟'))return;
+  function review(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!reviewTarget||busy)return;
+    const {request,status}=reviewTarget;
+    const values=new FormData(event.currentTarget);
+    const verified=status==='approved'&&values.has('paymentVerified');
+    if(status==='approved'&&(!verified||!request.receipt_path))return;
+    const review_note=String(values.get('reviewNote')??'').trim()||null;
+    if(status==='rejected'&&!review_note)return;
     void mutate(async()=>{
-      const result=await cloud.from('hub_upgrade_requests').update({status}).eq('id',request.id).eq('status','pending').select('id').single();
+      const result=await cloud.from('hub_upgrade_requests').update({status,payment_verified:verified,review_note})
+        .eq('id',request.id).eq('status','pending').select('id').single();
       if(result.error?.code==='23505')throw new Error('رقم التحويل ده تم اعتماده قبل كده لنفس طريقة الدفع.');
       checked(result);
+      setReviewTarget(null);
     });
   }
   const metrics=[
@@ -246,10 +259,16 @@ export function Admin(){
       {requests.map(item=><div className="notice" key={item.id}><strong>{members.find(member=>member.user_id===item.user_id)?.username} · {plans.find(plan=>plan.id===item.plan_id)?.name}</strong>
         <p>{item.price} {item.currency} · {item.days} يوم · {payments.find(method=>method.id===item.method_id)?.name}</p>
         <p>مرجع العملية: {item.reference}</p>
+        {item.receipt_path&&<button className="text-button" type="button" onClick={()=>setVisibleReceipt(visibleReceipt===item.id?null:item.id)}>
+          {visibleReceipt===item.id?'إخفاء الإيصال':'عرض الإيصال'}
+        </button>}
+        {item.receipt_path&&visibleReceipt===item.id&&<PaymentReceipt path={item.receipt_path}/>}
+        {item.review_note&&<p>{item.review_note}</p>}
         {item.status==='pending'?<div className="dialog-actions">
-          <button className="primary" disabled={busy} onClick={()=>review(item,'approved')}>تأكيد الدفع والتفعيل</button>
-          <button className="danger" disabled={busy} onClick={()=>review(item,'rejected')}>رفض</button>
-        </div>:<small>{item.status==='approved'?'تم التفعيل':'مرفوض'}{item.reviewed_at?' · '+new Date(item.reviewed_at).toLocaleString('ar-EG'):''}</small>}
+          <button className="primary" disabled={busy||!item.receipt_path} onClick={()=>{setStatus('');setReviewTarget({request:item,status:'approved'});}}>مراجعة وتأكيد الدفع</button>
+          <button className="danger" disabled={busy} onClick={()=>{setStatus('');setReviewTarget({request:item,status:'rejected'});}}>رفض</button>
+          {!item.receipt_path&&<small>الطلب القديم محتاج إعادة تقديمه بصورة إيصال.</small>}
+        </div>:<small>{item.status==='approved'?'تم التفعيل':'مرفوض'}{item.payment_verified?' · تم تأكيد وصول الدفع':''}{item.reviewed_at?' · '+new Date(item.reviewed_at).toLocaleString('ar-EG'):''}</small>}
       </div>)}</section>}
     {tab==='leads'&&<section className="settings-card"><h2>طلبات الانضمام</h2>
       {!leads.length&&<p>لسه مفيش طلبات انضمام.</p>}
@@ -267,6 +286,24 @@ export function Admin(){
       </div>)}</section>}
     {tab==='security'&&<OwnerSecurity/>}
     </div>
+    {reviewTarget&&<Modal title={reviewTarget.status==='approved'?'تأكيد استلام التحويل':'رفض طلب الاشتراك'}
+      close={()=>{if(!busy)setReviewTarget(null);}}>
+      <p><strong>{reviewTarget.request.price} {reviewTarget.request.currency}</strong> · مرجع العملية <bdi>{reviewTarget.request.reference}</bdi></p>
+      {reviewTarget.request.receipt_path&&<PaymentReceipt path={reviewTarget.request.receipt_path}/>}
+      <form className="form" onSubmit={review}>
+        {reviewTarget.status==='approved'&&<label className="check">
+          <input name="paymentVerified" required type="checkbox" disabled={busy}/>
+          راجعت حساب الاستلام وتأكدت من وصول المبلغ ومطابقة رقم العملية.
+        </label>}
+        <label>{reviewTarget.status==='rejected'?'سبب الرفض اللي هيظهر للمشترك':'ملاحظة تظهر للمشترك (اختياري)'}
+          <textarea name="reviewNote" maxLength={500} required={reviewTarget.status==='rejected'} disabled={busy} rows={3}/>
+        </label>
+        {status&&<p role="alert" className="error">{status}</p>}
+        <button className={reviewTarget.status==='approved'?'primary':'danger'} disabled={busy}>
+          {reviewTarget.status==='approved'?'تأكيد الدفع وتفعيل الخطة':'تأكيد الرفض'}
+        </button>
+      </form>
+    </Modal>}
   </section>;
 }
 function PaymentForm({item,busy,submit}:{item?:Payment;busy:boolean;submit:(event:FormEvent<HTMLFormElement>,item?:Payment)=>void}){

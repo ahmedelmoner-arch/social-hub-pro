@@ -64,7 +64,7 @@ export function PublicPlans(){
     <p className="plan-hint"><CircleHelp size={18}/>على الويب والموبايل، فتح المنصات بيستخدم جلسة المتصفح الحالية. عزل جلسات الحسابات متاح في تطبيق ويندوز.</p>
     {choice&&<Modal title={'طلب اشتراك · '+plans.find(plan=>plan.id===choice)?.name} close={()=>!busy&&setChoice('')}>
       <form className="form" onSubmit={submit}>
-      <p className="hint">هنستخدم البريد ده للتواصل معك بخصوص الخطة.</p>
+      <p className="hint">هنستخدم البريد ده للتواصل معك بخصوص الخطة. بعد تجهيز حسابك، هتلاقي طريقة الدفع ورفع الإيصال من جوّه المنصة.</p>
       <div className="form-pair"><label>اسمك<input name="name" required minLength={2} maxLength={80} autoComplete="name"/></label>
         <label>بريد التواصل<input name="email" type="email" required maxLength={254} autoComplete="email" dir="ltr"/></label></div>
       {formError&&<p className="error" role="alert">{formError}</p>}
