@@ -1,10 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.121.0';
 import {corsHeaders} from 'npm:@supabase/supabase-js@2.121.0/cors';
-
-const inboxes=new Map([
-  ['workers','https://maad-alnashr-inbox.clorox-sales.workers.dev'],
-  ['pages','https://nashra-inbox-c9c.pages.dev']
-]);
+import {resolveInboxAddress} from './address.mjs';
 const maxImage=8*1024*1024;
 const images=new Set(['image/jpeg','image/png','image/webp','image/gif']);
 const videos=new Set(['video/mp4','video/quicktime','video/webm']);
@@ -30,11 +26,12 @@ Deno.serve(async request=>{
   const {data:owner}=await acting.rpc('hub_is_owner');
   if(owner!==true)return reply({error:'owner_required'},403);
 
-  let input:{key?:unknown;source?:unknown;action?:unknown;after?:unknown;mediaId?:unknown};
+  let input:{key?:unknown;address?:unknown;source?:unknown;action?:unknown;after?:unknown;mediaId?:unknown};
   try{input=await request.json();}catch{return reply({error:'invalid_request'},400);}
   if(typeof input?.key!=='string'||!/^[A-Za-z0-9_-]{32,160}$/.test(input.key))return reply({error:'invalid_key_format'},400);
-  const source=input.source??'workers';
-  const inbox=typeof source==='string'?inboxes.get(source):undefined;
+  const legacy=input.source==='pages'?'nashra-inbox-c9c.pages.dev':
+    input.source==='workers'||input.source===undefined?'maad-alnashr-inbox':null;
+  const inbox=resolveInboxAddress(input.address??legacy);
   if(!inbox)return reply({error:'unknown_inbox'},400);
   let endpoint:string;
   if(input.action==='list'){
@@ -51,7 +48,7 @@ Deno.serve(async request=>{
     if(!upstream.ok)return reply({error:'inbox_unavailable'},502);
     if(input.action==='list'){
       const data=await upstream.json();
-      return Array.isArray(data.items)?reply({items:data.items}):reply({error:'invalid_inbox'},502);
+      return Array.isArray(data.items)?reply({items:data.items,address:inbox}):reply({error:'invalid_inbox'},502);
     }
     const mime=upstream.headers.get('content-type')?.split(';')[0]??'';
     const size=Number(upstream.headers.get('content-length'));

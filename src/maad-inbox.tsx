@@ -18,10 +18,7 @@ const source=z.object({
 type Draft=z.infer<typeof source>;
 export type PreparedMaadDraft={entry:Entry;files:QueuedImage[]};
 const MAX_IMAGE_BYTES=8*1024*1024;
-const inboxes={
-  workers:{label:'maad-alnashr-inbox.clorox-sales.workers.dev',link:'https://maad-alnashr-inbox.clorox-sales.workers.dev/pair'},
-  pages:{label:'nashra-inbox-c9c.pages.dev',link:'https://nashra-inbox-c9c.pages.dev/read'}
-};
+const addressPreference='social-hub-owner-inbox-address';
 
 function supported(draft:Draft){
   if(draft.caption.length>50000)return false;
@@ -34,7 +31,10 @@ export function MaadInbox({t,existing,close,select,importAll}:{
   importAll:(drafts:AsyncIterable<PreparedMaadDraft>)=>Promise<boolean>;
 }){
   const [key,setKey]=useState('');
-  const [inbox,setInbox]=useState<keyof typeof inboxes>('workers');
+  const [address,setAddress]=useState(()=>{
+    try{return localStorage.getItem(addressPreference)??'';}
+    catch{return '';}
+  });
   const [drafts,setDrafts]=useState<Draft[]>([]);
   const [loaded,setLoaded]=useState(false);
   const [more,setMore]=useState(false);
@@ -44,10 +44,12 @@ export function MaadInbox({t,existing,close,select,importAll}:{
   const importIds=useRef(new Map<string,string>());
   const readKey=key.trim().replace(/^Bearer\s+/i,'');
   const validKey=/^[A-Za-z0-9_-]{32,160}$/.test(readKey);
+  const inbox=address.trim();
 
   async function readPage(after:number){
       if(!validKey)throw new Error(t('Enter the inbox read key in its original format.','اكتب مفتاح قراءة الصندوق بصيغته الأصلية.'));
-      const result=await cloud.functions.invoke('maad-inbox',{body:{key:readKey,source:inbox,action:'list',after}});
+      if(!inbox)throw new Error(t('Enter an inbox name or address.','اكتب اسم الصندوق أو رابطه.'));
+      const result=await cloud.functions.invoke('maad-inbox',{body:{key:readKey,address:inbox,action:'list',after}});
       if(result.error){
         const response=result.error.context;
         const detail=response instanceof Response?await response.json().catch(()=>null):null;
@@ -56,6 +58,7 @@ export function MaadInbox({t,existing,close,select,importAll}:{
             'الصندوق ده رفض المفتاح. تأكد إنك مختار نفس عنوان الصندوق اللي أخدت منه مفتاح القراءة.'));
         }
         if(detail?.error==='invalid_key_format')throw new Error(t('The read key format is invalid.','صيغة مفتاح القراءة غير صالحة.'));
+        if(detail?.error==='unknown_inbox')throw new Error(t('Use a Workers or Pages inbox address.','اكتب رابط صندوق على Cloudflare Workers أو Pages.'));
         if(['owner_required','unauthorized'].includes(detail?.error)){
           throw new Error(t('Sign in as the platform owner and try again.','سجّل الدخول بحساب الأدمن وجرّب تاني.'));
         }
@@ -64,6 +67,9 @@ export function MaadInbox({t,existing,close,select,importAll}:{
       const next=source.array().max(20).parse(result.data.items);
       if(next.some((draft,index)=>draft.seq<=(index?next[index-1].seq:after))){
         throw new Error(t('The inbox returned an invalid page.','صندوق الوارد رجّع صفحة بترتيب غير صالح.'));
+      }
+      if(typeof result.data.address==='string'){
+        try{localStorage.setItem(addressPreference,result.data.address);}catch{/* the current import can still continue */}
       }
       return next;
   }
@@ -83,7 +89,7 @@ export function MaadInbox({t,existing,close,select,importAll}:{
   async function prepare(draft:Draft,reusableIds=false):Promise<PreparedMaadDraft>{
       const files:QueuedImage[]=[];
       for(const media of draft.media){
-        const result=await cloud.functions.invoke<Blob>('maad-inbox',{body:{key:readKey,source:inbox,action:'media',mediaId:media.id}});
+        const result=await cloud.functions.invoke<Blob>('maad-inbox',{body:{key:readKey,address:inbox,action:'media',mediaId:media.id}});
         if(result.error||!(result.data instanceof Blob)||result.data.size!==media.size){
           throw new Error(t('Could not download an attachment from the source draft.','تعذّر تنزيل مرفق من المسودة الأصلية.'));
         }
@@ -110,7 +116,7 @@ export function MaadInbox({t,existing,close,select,importAll}:{
   }
 
   async function importInbox(){
-    if(busy||!validKey)return;
+    if(busy||!validKey||!inbox)return;
     setBusy(true);setError('');setProgress(t('Reading all inbox pages…','جارٍ قراءة كل صفحات الصندوق…'));
     let imported=0,duplicates=0,unsupported=0;
     const seen=new Set(existing);
@@ -145,19 +151,20 @@ export function MaadInbox({t,existing,close,select,importAll}:{
     <p className="hint">{t('Imports from the linked inbox. Suggested times stay pending review.',
       'الاستيراد من صندوق الوارد المرتبط. المواعيد بتتحفظ كمواعيد مقترحة لحد المراجعة.')}</p>
     <form className="form" onSubmit={list}>
-      <label>{t('Inbox address','عنوان صندوق الوارد')}<select dir="ltr" value={inbox} disabled={busy} onChange={event=>{
-        setInbox(event.target.value as keyof typeof inboxes);setKey('');setDrafts([]);setLoaded(false);setMore(false);setError('');setProgress('');
-      }}>
-        {Object.entries(inboxes).map(([id,{label}])=><option key={id} value={id}>{label}</option>)}
-      </select></label>
+      <label>{t('Inbox name or address','اسم صندوق الوارد أو رابطه')}
+        <input dir="ltr" required value={address} maxLength={500} autoComplete="off" spellCheck={false} disabled={busy} onChange={event=>{
+          setAddress(event.target.value);setKey('');setDrafts([]);setLoaded(false);setMore(false);setError('');setProgress('');
+        }}/>
+      </label>
+      <p className="hint">{t('Enter the Worker name in your namespace, or paste a full Workers or Pages address.',
+        'اكتب اسم الصندوق لو على Workers في حسابك، أو الصق رابط Workers أو Pages كامل.')}</p>
       <label>{t('Inbox read key','مفتاح قراءة صندوق الوارد')}<input type="password" dir="ltr" required
         maxLength={200} autoComplete="off" value={key} disabled={busy} onChange={event=>{
           setKey(event.target.value);setDrafts([]);setLoaded(false);setMore(false);setError('');setProgress('');
         }}/></label>
       <div className="dialog-actions">
-        <a className="secondary" href={inboxes[inbox].link} target="_blank" rel="noopener noreferrer">{t('Open source page','افتح صفحة الصندوق')}</a>
         <button className="primary" disabled={busy}>{t('Read inbox','اقرأ الصندوق')}</button>
-        <button type="button" className="secondary" disabled={busy||!validKey} onClick={()=>void importInbox()}>
+        <button type="button" className="secondary" disabled={busy||!validKey||!inbox} onClick={()=>void importInbox()}>
           {t('Import the entire inbox','استورد كل مسودات الصندوق')}
         </button>
       </div>
