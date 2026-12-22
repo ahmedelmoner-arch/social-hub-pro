@@ -200,7 +200,9 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
   }
   function nav(key:Page){
     const Icon=pages[key][0];
-    return <button key={key} className={'nav-item'+(page===key&&!group?' selected':'')} title={title(key)} aria-current={page===key&&!group?'page':undefined} onClick={()=>go(key)}><Icon size={18}/><span>{title(key)}</span></button>;
+    const label=key==='overview'?t('Home','الرئيسية'):key==='accounts'?t('Accounts','الحسابات'):key==='content'?t('Studio','الاستوديو'):key==='admin'?t('Admin','الإدارة'):title(key);
+    return <button key={key} className={'nav-item'+(page===key&&!group?' selected':'')} title={title(key)} aria-label={title(key)}
+      aria-current={page===key&&!group?'page':undefined} onClick={()=>go(key)}><Icon size={18}/><span>{title(key)}</span><span className="mobile-nav-label" aria-hidden="true">{label}</span></button>;
   }
   const disabled=!ready||busy;
   const list=page==='overview'||page==='accounts'||page==='favorites';
@@ -217,7 +219,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
       </div>
       <div className="sidebar-foot">{nav('settings')}
         <button className="nav-item" onClick={()=>setModal('help')} title={t('Help','المساعدة')}><CircleHelp size={18}/><span>{t('Help','المساعدة')}</span></button>
-        <div className="local"><span/><div>{hub?t('Desktop workspace','مساحة سطح المكتب'):t('Web workspace','مساحة الويب')}<small>{managed?t('Synced to your account','تتزامن مع حسابك'):t('Stored on this device','تُحفظ على هذا الجهاز')}</small></div></div>
+        <div className="local"><span/><div>{hub?t('Desktop workspace','مساحة سطح المكتب'):t('Web workspace','مساحة الويب')}<small>{managed||owner?t('Synced to your account','تتزامن مع حسابك'):t('Stored on this device','تُحفظ على هذا الجهاز')}</small></div></div>
       </div>
     </aside>
     <main>
@@ -239,7 +241,8 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
           <div className="heading"><div><h1>{page==='overview'?t('Workspace overview','نظرة عامة على مساحة العمل'):group||title(page)}</h1>
             <p>{t('Manage your social accounts from one place.','أدر حساباتك الاجتماعية من مكان واحد.')}</p></div>
             <button className="primary" disabled={disabled} onClick={()=>add()}><Plus size={18}/>{t('Add account','إضافة حساب')}</button></div>
-          {page==='overview'&&!query&&<Overview {...{accounts,groups,disabled,add,t}} allowed={managed?.plan.platforms}/>}
+          {page==='overview'&&!query&&<Overview {...{accounts,groups,disabled,add,t}} allowed={managed?.plan.platforms}
+            content={state.content} language={settings.language} openStudio={()=>go('content')} openDraft={openNoticeDraft}/>}
           <Accounts all={accounts} {...{visible,query,ready,disabled,open,move,t}}
             openable={openable} overview={page==='overview'} favorites={page==='favorites'} edit={setEditor} add={()=>add()} viewAll={()=>go('accounts')}
             pin={item=>void change({...state,accounts:accounts.map(other=>other.id===item.id?{...other,favorite:!other.favorite}:other)})}/>
@@ -252,7 +255,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
         {page==='admin'&&owner?.panel}
       </div>
-      {page!=='browser'&&<footer><ShieldCheck size={15}/>{managed?t('Member workspace','مساحة عمل المشترك'):t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}
+      {page!=='browser'&&<footer><ShieldCheck size={15}/>{owner?t('Owner workspace','مساحة عمل الأدمن'):managed?t('Member workspace','مساحة عمل المشترك'):t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}
     </main>
     {editor&&<AccountEditor initial={editor} existing={Boolean(existing)} {...{groups,disabled,t}} allowed={managed?.plan.platforms} close={()=>setEditor(null)}
       save={async item=>{

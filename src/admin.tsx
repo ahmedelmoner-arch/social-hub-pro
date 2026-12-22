@@ -159,8 +159,8 @@ export function Admin(){
     setTab('members');
   }
   return <section className="admin-workspace">
-    <div className="admin-masthead"><div><h1>لوحة إدارة Social Hub Pro</h1><p>تابع العملاء والاشتراكات والتحويلات من مكان واحد.</p></div>
-      <div className="admin-art" aria-hidden="true"><ShieldCheck size={79}/></div>
+    <div className="admin-masthead"><div><h1>لوحة الإدارة</h1><p>العملاء، الاشتراكات وطرق الدفع</p></div>
+      <span className="stat-icon" aria-hidden="true"><ShieldCheck size={23}/></span>
     </div>
     {loaded&&<div className="admin-metrics">{metrics.map(({tab:target,label,value,Icon,tone})=><button className="stat admin-metric" key={target} onClick={()=>setTab(target)}>
       <span className={'stat-icon '+tone}><Icon size={20}/></span><span><strong>{value}</strong><small>{label}</small></span><ArrowUpLeft size={16} className="metric-arrow"/>

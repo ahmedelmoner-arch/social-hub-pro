@@ -32,6 +32,7 @@ export function Settings({state,change,disabled,t,report}:{
   }
   return <>
     <div className="heading"><div><h1>{t('Settings','الإعدادات')}</h1><p>{t('Manage appearance, notifications and local data.','أدر المظهر والإشعارات والبيانات المحلية.')}</p></div></div>
+    <div className="workspace-settings-grid">
     <section className="settings-card"><h2>{t('Appearance','المظهر')}</h2>
       <label className="setting">{t('Language','اللغة')}<select disabled={disabled} value={settings.language} onChange={event=>setting('language',event.target.value as 'en'|'ar')}><option value="en">English</option><option value="ar">العربية</option></select></label>
       <label className="setting">{t('Theme','المظهر')}<select disabled={disabled} value={settings.theme} onChange={event=>setting('theme',event.target.value as State['settings']['theme'])}><option value="light">{t('Light','فاتح')}</option><option value="dark">{t('Dark','داكن')}</option><option value="system">{t('System','النظام')}</option></select></label>
@@ -47,5 +48,6 @@ export function Settings({state,change,disabled,t,report}:{
       <button className="secondary settings-action" onClick={exportData} disabled={disabled}><ArrowDownToLine size={16}/>{t('Export backup','تصدير نسخة')}</button>
       <label className="secondary settings-action file-label">{t('Import backup','استيراد نسخة')}<input type="file" accept=".json,application/json" disabled={disabled} onChange={event=>{void importData(event.target.files?.[0]);event.target.value='';}}/></label>
     </section>
+    </div>
   </>;
 }

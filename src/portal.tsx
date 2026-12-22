@@ -21,7 +21,10 @@ const workspaceConflict='مساحة العمل اتعدّلت من جهاز أو
 function Frame({children,loginLink=false}:{children:ReactNode;loginLink?:boolean}){
   return <main className="portal">
     <header className="portal-header"><div className="portal-brand" dir="ltr"><span className="brand-mark"><Layers3 size={23}/></span><h1>{title}</h1></div>
-      {loginLink&&<a className="secondary portal-login-link" href="#login">تسجيل الدخول</a>}
+      {loginLink&&<nav className="portal-navigation" aria-label="التنقل في الموقع">
+        <a href="#plans">الخطط</a>
+        <a className="secondary portal-login-link" href="#login">تسجيل الدخول</a>
+      </nav>}
     </header>
     {children}
     <footer><span>Social Hub Pro</span><span>تصميم أحمد منير</span></footer>
@@ -87,12 +90,14 @@ function Login(){
     <div className={'login-layout'+(landing?'':' login-layout-single')}>
       {landing&&<section className="auth-feature" aria-labelledby="landing-title">
         <div className="auth-feature-copy">
-          <h2 id="landing-title">حساباتك الاجتماعية.<br/><span>في مساحة واحدة.</span></h2>
-          <p>نظّم حساباتك ومجموعاتك، جهّز محتواك، واختار الخطة المناسبة لطريقة شغلك.</p>
-          <a href="#plans" className="feature-link">استكشف الخطط<ArrowDown size={17}/></a>
+          <h2 id="landing-title">من أول مسودة<br/><span>لحد موعد النشر.</span></h2>
+          <p>نظّم حساباتك، جهّز الصور والريلز، وتابع النشر من تقويم واحد.</p>
+          <div className="landing-actions">
+            <a href="./?preview=studio" className="feature-link"><LayoutGrid size={17}/>جرّب الاستوديو</a>
+            <a href="#plans" className="feature-link">استكشف الخطط<ArrowDown size={17}/></a>
+          </div>
         </div>
         <div className="auth-sculpture" aria-hidden="true"/>
-        <div className="auth-platforms" aria-hidden="true"><span>f</span><span>◎</span><span>▶</span><span>in</span></div>
       </section>}
       <section id="login" className="settings-card auth-card" aria-labelledby="login-title">
     <div className="auth-card-head"><span className="stat-icon violet" aria-hidden="true">{setup||recovery?<LockKeyhole size={22}/>:<LogIn size={22}/>}</span>
@@ -120,7 +125,6 @@ function Login(){
       {!setup&&<button type="button" className="text-button auth-recovery" disabled={busy} onClick={()=>{setRecovery(value=>!value);setShowPassword(false);setError('');setNotice('');}}>
         {recovery?'العودة إلى تسجيل الدخول':'استعادة كلمة مرور الأدمن'}
       </button>}
-      {landing&&<a href="./?preview=studio" className="text-button"><LayoutGrid size={17}/>شاهد تصميم استوديو المحتوى</a>}
     </form>
     {landing&&<p className="auth-footnote"><ShieldCheck size={16}/> سجّل الدخول بحساب Social Hub Pro، وبيانات دخول منصات السوشيال بتدخلها على المنصات نفسها.</p>}
       </section>
