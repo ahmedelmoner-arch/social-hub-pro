@@ -1,0 +1,100 @@
+import {useState} from 'react';
+import type {FormEvent} from 'react';
+import {z} from 'zod';
+import {cloud} from './cloud';
+import {draftImageTypes,maxDraftImages} from './draft-images';
+import type {QueuedImage} from './draft-editor';
+import type {Entry} from './types';
+import {Modal} from './ui';
+import type {Text} from './ui';
+
+const source=z.object({
+  id:z.uuid(),seq:z.number().int().positive().max(999999999999999),
+  kind:z.enum(['text','photo','reel']),caption:z.string().max(60000),
+  suggested_at:z.number().int().min(0).max(4102444800000),
+  media:z.array(z.object({id:z.string().regex(/^[0-9a-f]{64}$/),mime:z.string(),size:z.number().int().positive()})).max(12)
+});
+type Draft=z.infer<typeof source>;
+const MAX_IMAGE_BYTES=8*1024*1024;
+const pairLink='https://maad-alnashr-inbox.clorox-sales.workers.dev/pair';
+
+function supported(draft:Draft){
+  return draft.kind!=='reel'&&draft.caption.length<=50000&&draft.media.length<=maxDraftImages&&
+    draft.media.every(file=>draftImageTypes.includes(file.mime)&&file.size<=MAX_IMAGE_BYTES);
+}
+
+export function MaadInbox({t,existing,close,select}:{
+  t:Text;existing:ReadonlySet<string>;close:()=>void;select:(entry:Entry,files:QueuedImage[])=>void;
+}){
+  const [key,setKey]=useState('');
+  const [drafts,setDrafts]=useState<Draft[]>([]);
+  const [loaded,setLoaded]=useState(false);
+  const [more,setMore]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+
+  async function list(event:FormEvent<HTMLFormElement>,append=false){
+    event.preventDefault();
+    if(busy)return;
+    setBusy(true);setError('');
+    try{
+      const after=append?(drafts.at(-1)?.seq??0):0;
+      const result=await cloud.functions.invoke('maad-inbox',{body:{key:key.trim(),action:'list',after}});
+      if(result.error){
+        const response=result.error.context;
+        const detail=response instanceof Response?await response.json().catch(()=>null):null;
+        if(detail?.error==='invalid_key')throw new Error(t('Check the inbox read key.','راجع مفتاح قراءة صندوق الوارد.'));
+        throw new Error(t('Could not read the inbox. Try again.','تعذّر قراءة صندوق الوارد. جرّب تاني.'));
+      }
+      const next=source.array().max(20).parse(result.data.items);
+      setDrafts(current=>append?[...current,...next]:next);
+      setMore(next.length===20);setLoaded(true);
+    }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+    finally{setBusy(false);}
+  }
+
+  async function importDraft(draft:Draft){
+    if(busy||!supported(draft)||existing.has(draft.id))return;
+    setBusy(true);setError('');
+    try{
+      const files:QueuedImage[]=[];
+      for(const media of draft.media){
+        const result=await cloud.functions.invoke<Blob>('maad-inbox',{body:{key:key.trim(),action:'image',mediaId:media.id}});
+        if(result.error||!(result.data instanceof Blob)||result.data.size!==media.size){
+          throw new Error(t('Could not download an image from the source draft.','تعذّر تنزيل صورة من المسودة الأصلية.'));
+        }
+        const extension=media.mime.split('/')[1].replace('jpeg','jpg');
+        const name='maad-image-'+(files.length+1)+'.'+extension;
+        files.push({image:{id:crypto.randomUUID(),name},file:new File([result.data],name,{type:media.mime})});
+      }
+      const title=draft.caption.split(/\r?\n/).find(line=>line.trim())?.trim().slice(0,100)||t('Imported draft','مسودة مستوردة');
+      select({id:draft.id,kind:'draft',title,body:draft.caption,date:'',reviewStatus:'pending',
+        suggestedAt:draft.suggested_at?new Date(draft.suggested_at).toISOString():undefined,images:files.map(item=>item.image)},files);
+    }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+    finally{setBusy(false);}
+  }
+
+  return <Modal title={t('Maad Alnashr inbox','صندوق وارد معاد النشر')} close={()=>!busy&&close()} className="draft-dialog">
+    <form className="form" onSubmit={list}>
+      <label>{t('Inbox read key','مفتاح قراءة صندوق الوارد')}<input type="password" dir="ltr" required minLength={32}
+        maxLength={160} autoComplete="off" value={key} disabled={busy} onChange={event=>{
+          setKey(event.target.value);setDrafts([]);setLoaded(false);setMore(false);setError('');
+        }}/></label>
+      <div className="dialog-actions">
+        <a className="secondary" href={pairLink} target="_blank" rel="noopener noreferrer">{t('Open pairing page','افتح صفحة الربط')}</a>
+        <button className="primary" disabled={busy}>{t('Read inbox','اقرأ الصندوق')}</button>
+      </div>
+    </form>
+    {error&&<p className="error" role="alert">{error}</p>}
+    {loaded&&!drafts.length&&<p>{t('No drafts in this inbox yet.','صندوق الوارد فاضي حاليًا.')}</p>}
+    {drafts.map(draft=><section className="notice" key={draft.id}>
+      <strong>{draft.caption.slice(0,160)||t('Draft without caption','مسودة من غير كابشن')}</strong>
+      {draft.suggested_at>0&&<small>{t('Suggested time','الموعد المقترح')} · {new Date(draft.suggested_at).toLocaleString()}</small>}
+      {supported(draft)?
+        <button className="secondary" disabled={busy||existing.has(draft.id)} onClick={()=>void importDraft(draft)}>
+          {existing.has(draft.id)?t('Already imported','مستوردة بالفعل'):t('Open as draft','افتح كمسودة')}
+        </button>:<small>{t('This draft exceeds the current text or image limits, or contains video.','المسودة فيها فيديو أو بتتجاوز حدود النص أو الصور الحالية.')}</small>}
+    </section>)}
+    {more&&<form onSubmit={event=>void list(event,true)}><button className="secondary" disabled={busy}>{t('Load more','حمّل المزيد')}</button></form>}
+  </Modal>;
+}

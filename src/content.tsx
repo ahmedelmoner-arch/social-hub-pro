@@ -11,15 +11,19 @@ import type {QueuedImage} from './draft-editor';
 import {deleteDraftImages,uploadDraftImage} from './draft-images';
 import type {DraftImage,ImageScope} from './draft-images';
 import {draftDate,formattedSchedule,localDateTime} from './scheduling';
+import {MaadInbox} from './maad-inbox';
 
-export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language}:{
+export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox}:{
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
   mediaScope?:string;memberId?:string;accounts:Account[];canOpen:(id:string)=>boolean;open:(account:Account)=>void;language:string;
+  ownerInbox?:boolean;
 }){
   const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
   const [queueFilter,setQueueFilter]=useState('all');
   const [now,setNow]=useState(Date.now);
   const [entry,setEntry]=useState<Entry|null>(null);
+  const [inbox,setInbox]=useState(false);
+  const [initialFiles,setInitialFiles]=useState<QueuedImage[]>([]);
   const [month,setMonth]=useState(localDateTime(new Date()).date.slice(0,7));
   const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
   const staged=useRef(new Map<string,DraftImage>());
@@ -40,7 +44,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     window.addEventListener('focus',refresh);
     return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};
   },[]);
-  const newDraft=()=>setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});
+  const newDraft=()=>{setInitialFiles([]);setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});};
 
   async function enableNotifications(){
     if(typeof Notification==='undefined')return;
@@ -81,6 +85,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['queue',Clock3,'Publishing queue','قائمة النشر'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
       {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
+      {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
     </div>
     {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
       {tab==='queue'&&<div className="segmented" aria-label={t('Filter publishing queue','تصفية قائمة النشر')} role="group">
@@ -95,7 +100,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
         const targets=item.targets??[];
         const published=targets.filter(target=>target.published).length;
         const status=publicationStatus(item,now);
-        return <button className="content-row" key={item.id} onClick={()=>setEntry(item)}>
+        return <button className="content-row" key={item.id} onClick={()=>{setInitialFiles([]);setEntry(item);}}>
           <span className="stat-icon violet">{tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
           <span><strong>{item.title}</strong><small>{t(kinds[item.kind][0],kinds[item.kind][1])}{item.date||item.scheduledAt?' · '+formattedSchedule(item,language):''}
             {item.images?.length?' · '+item.images.length+' '+t('images','صور'):''}
@@ -105,7 +110,9 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
         </button>;
       }):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong></div>}
     </section>}
-    {entry&&<DraftEditor key={entry.id} item={entry} exists={entries.some(item=>item.id===entry.id)} {...{accounts,canOpen,scope,t,disabled,open,report}}
+    {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)}
+      select={(item,files)=>{setInitialFiles(files);setInbox(false);setEntry(item);}}/>}
+    {entry&&<DraftEditor key={entry.id} item={entry} initialFiles={initialFiles} exists={entries.some(item=>item.id===entry.id)} {...{accounts,canOpen,scope,t,disabled,open,report}}
       save={saveDraft} remove={()=>removeDraft(entry)} close={()=>setEntry(null)}/>}
   </>;
 }

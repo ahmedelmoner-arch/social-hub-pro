@@ -14,13 +14,14 @@ export const kinds={draft:['Draft','مسودة'],caption:['Caption','كابشن'
 type Target=NonNullable<Entry['targets']>[number];
 export type QueuedImage={image:DraftImage;file:File};
 
-export function DraftEditor({item,exists,accounts,canOpen,scope,t,disabled,save,remove,open,close,report}:{
+export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,disabled,save,remove,open,close,report}:{
   item:Entry;exists:boolean;accounts:Account[];canOpen:(id:string)=>boolean;scope:ImageScope;t:Text;disabled:boolean;
+  initialFiles?:QueuedImage[];
   save:(entry:Entry,images:QueuedImage[])=>Promise<boolean>;remove:()=>Promise<boolean>;
   open:(account:Account)=>void;close:()=>void;report:(message:string)=>void;
 }){
   const [entry,setEntry]=useState(()=>item.scheduledAt&&!item.reviewStatus?{...item,reviewStatus:'approved' as const}:item);
-  const [files,setFiles]=useState<QueuedImage[]>([]);
+  const [files,setFiles]=useState<QueuedImage[]>(initialFiles??[]);
   const initialSlot=item.scheduledAt?localDateTime(new Date(item.scheduledAt)):{date:item.date,time:''};
   const [date,setDate]=useState(initialSlot.date);
   const [time,setTime]=useState(initialSlot.time);
@@ -148,6 +149,13 @@ export function DraftEditor({item,exists,accounts,canOpen,scope,t,disabled,save,
       </section>}
       <section className="draft-section">
         <h3>{t('Schedule','الجدولة')}</h3>
+        {entry.kind==='draft'&&entry.suggestedAt&&<div className="dialog-actions">
+          <small>{t('Suggested time','الموعد المقترح')} · {new Date(entry.suggestedAt).toLocaleString()}</small>
+          <button type="button" className="secondary" disabled={busy} onClick={()=>{
+            const slot=localDateTime(new Date(entry.suggestedAt!));
+            setDate(slot.date);setTime(slot.time);
+          }}>{t('Use suggested time','استخدم الموعد المقترح')}</button>
+        </div>}
         <div className="form-pair">
           <label>{t('Planned date','التاريخ المخطط')}<input type="date" disabled={busy} value={date} onChange={event=>setDate(event.target.value)}/></label>
           {entry.kind==='draft'&&<label>{t('Local time','الوقت المحلي')}<input type="time" disabled={busy} value={time} onChange={event=>setTime(event.target.value)}/></label>}

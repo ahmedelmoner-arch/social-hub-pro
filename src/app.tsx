@@ -228,7 +228,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}
         {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage}
           mediaScope={managed?.userId??owner?.userId} memberId={managed?.userId??owner?.userId} accounts={accounts} language={settings.language}
-          open={open} canOpen={id=>!openable||openable.has(id)} {...{disabled,t}}/>}
+          open={open} canOpen={id=>!openable||openable.has(id)} ownerInbox={Boolean(owner)} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
         {page==='admin'&&owner?.panel}
       </div>

@@ -1,0 +1,53 @@
+import {createClient} from 'npm:@supabase/supabase-js@2.121.0';
+
+const inbox='https://maad-alnashr-inbox.clorox-sales.workers.dev';
+const maxImage=8*1024*1024;
+const images=new Set(['image/jpeg','image/png','image/webp','image/gif']);
+const cors={
+  'access-control-allow-origin':'https://ahmedelmoner-arch.github.io',
+  'access-control-allow-headers':'authorization,apikey,content-type,x-client-info',
+  'access-control-allow-methods':'POST, OPTIONS',
+  'cache-control':'no-store',
+  'x-content-type-options':'nosniff'
+};
+
+Deno.serve(async request=>{
+  const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:cors});
+  if(request.method==='OPTIONS')return new Response(null,{headers:cors});
+  if(request.method!=='POST')return reply({error:'method'},405);
+  const auth=request.headers.get('authorization');
+  if(!auth?.match(/^Bearer \S+$/i))return reply({error:'unauthorized'},401);
+  const acting=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{
+    auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}
+  });
+  const {data:owner}=await acting.rpc('hub_is_owner');
+  if(owner!==true)return reply({error:'owner_required'},403);
+
+  let input:{key?:unknown;action?:unknown;after?:unknown;mediaId?:unknown};
+  try{input=await request.json();}catch{return reply({error:'invalid_request'},400);}
+  if(typeof input?.key!=='string'||!/^[A-Za-z0-9_-]{32,160}$/.test(input.key))return reply({error:'invalid_key'},400);
+  let endpoint:string;
+  if(input.action==='list'){
+    if(typeof input.after!=='number'||!Number.isSafeInteger(input.after)||input.after<0||input.after>999999999999999)return reply({error:'invalid_cursor'},400);
+    endpoint='/v1/inbox?after='+input.after;
+  }else if(input.action==='image'&&typeof input.mediaId==='string'&&/^[0-9a-f]{64}$/.test(input.mediaId)){
+    endpoint='/v1/media/'+input.mediaId;
+  }else return reply({error:'invalid_request'},400);
+  try{
+    const upstream=await fetch(inbox+endpoint,{
+      headers:{authorization:'Bearer '+input.key},redirect:'error',signal:AbortSignal.timeout(12000)
+    });
+    if([401,403].includes(upstream.status))return reply({error:'invalid_key'},401);
+    if(!upstream.ok)return reply({error:'inbox_unavailable'},502);
+    if(input.action==='list'){
+      const data=await upstream.json();
+      return Array.isArray(data.items)?reply({items:data.items}):reply({error:'invalid_inbox'},502);
+    }
+    const mime=upstream.headers.get('content-type')?.split(';')[0]??'';
+    const size=Number(upstream.headers.get('content-length'));
+    if(!images.has(mime)||!Number.isSafeInteger(size)||size<1||size>maxImage)return reply({error:'unsupported_image'},413);
+    const bytes=await upstream.arrayBuffer();
+    if(bytes.byteLength!==size)return reply({error:'invalid_image'},502);
+    return new Response(bytes,{headers:{...cors,'content-type':'application/octet-stream'}});
+  }catch{return reply({error:'inbox_unavailable'},502);}
+});
