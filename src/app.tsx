@@ -11,6 +11,7 @@ import {Content} from './content';
 import {Settings} from './settings';
 import type {ManagedWorkspace,OwnerWorkspace} from './cloud';
 import {formattedSchedule,notifySchedule} from './scheduling';
+import {publicationStatus} from '../shared/publication.mjs';
 
 type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser'|'admin';
 const pages={
@@ -88,7 +89,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
       const now=Date.now();
       const due:Notice[]=[];
       for(const item of state.content){
-        if(item.kind!=='draft'||!item.scheduledAt||item.targets?.length&&item.targets.every(target=>target.published))continue;
+        if(item.kind!=='draft'||!item.scheduledAt||!['scheduled','due'].includes(publicationStatus(item,now)))continue;
         const scheduled=Date.parse(item.scheduledAt);
         const remind=item.remindMinutes??15;
         const id=item.id+':'+item.scheduledAt+':'+remind;

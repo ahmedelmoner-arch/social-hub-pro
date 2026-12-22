@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {ArrowDownToLine,CalendarPlus,ExternalLink,ImagePlus,Trash2,X} from 'lucide-react';
 import {contentSchema} from '../shared/model.mjs';
+import {needsScheduleApproval} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton,Modal} from './ui';
 import type {Text} from './ui';
@@ -18,7 +19,7 @@ export function DraftEditor({item,exists,accounts,canOpen,scope,t,disabled,save,
   save:(entry:Entry,images:QueuedImage[])=>Promise<boolean>;remove:()=>Promise<boolean>;
   open:(account:Account)=>void;close:()=>void;report:(message:string)=>void;
 }){
-  const [entry,setEntry]=useState(item);
+  const [entry,setEntry]=useState(()=>item.scheduledAt&&!item.reviewStatus?{...item,reviewStatus:'approved' as const}:item);
   const [files,setFiles]=useState<QueuedImage[]>([]);
   const initialSlot=item.scheduledAt?localDateTime(new Date(item.scheduledAt)):{date:item.date,time:''};
   const [date,setDate]=useState(initialSlot.date);
@@ -60,6 +61,10 @@ export function DraftEditor({item,exists,accounts,canOpen,scope,t,disabled,save,
     }
     const result=contentSchema.safeParse({...entry,date,scheduledAt:slot?.toISOString()});
     if(!result.success){setError(t('Enter a valid title and content.','أدخل عنوانًا ومحتوى صالحًا.'));return null;}
+    if(result.data.kind==='draft'&&needsScheduleApproval(result.data,item)){
+      setError(t('Approve the draft in Review before saving a new publishing time.','اعتمد المسودة في قسم المراجعة قبل حفظ موعد نشر جديد.'));
+      return null;
+    }
     return result.data;
   }
   async function persist(account?:Account){
@@ -130,6 +135,17 @@ export function DraftEditor({item,exists,accounts,canOpen,scope,t,disabled,save,
           </div>
         </section>
       </>}
+      {entry.kind==='draft'&&<section className="draft-section">
+        <h3>{t('Review','المراجعة')}</h3>
+        <label>{t('Review decision','قرار المراجعة')}<select value={entry.reviewStatus??(item.scheduledAt?'approved':'pending')} disabled={busy}
+          onChange={event=>setEntry({...entry,reviewStatus:event.target.value as Entry['reviewStatus']})}>
+          <option value="pending">{t('Pending review','بانتظار المراجعة')}</option>
+          <option value="needs-revision">{t('Needs revision','يحتاج تعديل')}</option>
+          <option value="approved">{t('Approved','معتمد')}</option>
+        </select></label>
+        <label>{t('Review note','ملاحظة المراجعة')}<textarea rows={2} maxLength={1000} disabled={busy}
+          value={entry.reviewNote??''} onChange={event=>setEntry({...entry,reviewNote:event.target.value})}/></label>
+      </section>}
       <section className="draft-section">
         <h3>{t('Schedule','الجدولة')}</h3>
         <div className="form-pair">

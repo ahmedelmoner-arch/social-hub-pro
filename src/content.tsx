@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,FileText,Image,Plus,Trash2} from 'lucide-react';
+import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,Plus,Trash2} from 'lucide-react';
+import {publicationStatus} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton} from './ui';
 import type {Text} from './ui';
@@ -15,14 +16,30 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
   mediaScope?:string;memberId?:string;accounts:Account[];canOpen:(id:string)=>boolean;open:(account:Account)=>void;language:string;
 }){
-  const [tab,setTab]=useState<'entries'|'calendar'|'media'>('entries');
+  const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
+  const [queueFilter,setQueueFilter]=useState('all');
+  const [now,setNow]=useState(Date.now);
   const [entry,setEntry]=useState<Entry|null>(null);
   const [month,setMonth]=useState(localDateTime(new Date()).date.slice(0,7));
   const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
   const staged=useRef(new Map<string,DraftImage>());
   const scope:ImageScope={memberId,localId:mediaScope};
+  const queue=entries.filter(item=>item.kind==='draft'&&item.scheduledAt)
+    .sort((a,b)=>Date.parse(a.scheduledAt!)-Date.parse(b.scheduledAt!));
   const shown=tab==='calendar'?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
-    .sort((a,b)=>(a.scheduledAt||a.date).localeCompare(b.scheduledAt||b.date)):entries;
+    .sort((a,b)=>(a.scheduledAt||a.date).localeCompare(b.scheduledAt||b.date)):
+    tab==='queue'?queue.filter(item=>queueFilter==='all'||publicationStatus(item,now)===queueFilter):entries;
+  const statuses={
+    published:t('Published','تم النشر'),due:t('Due','حان وقت النشر'),scheduled:t('Upcoming','قادم'),
+    approved:t('Approved','معتمد'),draft:t('Draft','مسودة'),pending:t('Pending review','بانتظار المراجعة'),
+    'needs-revision':t('Needs revision','يحتاج تعديل')
+  };
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),15000);
+    const refresh=()=>setNow(Date.now());
+    window.addEventListener('focus',refresh);
+    return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};
+  },[]);
   const newDraft=()=>setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});
 
   async function enableNotifications(){
@@ -61,11 +78,15 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     <div className="heading"><div><h1>{t('Content studio','استوديو المحتوى')}</h1><p>{t('Prepare posts and plan your publishing calendar.','جهّز مسودات بالصور والكابشن، وخطّط لمواعيد النشر.')}</p></div>
       <button className="primary" disabled={disabled} onClick={newDraft}><Plus size={18}/>{t('New item','عنصر جديد')}</button></div>
     <div className="studio-toolbar">
-      <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
+      <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['queue',Clock3,'Publishing queue','قائمة النشر'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
       {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
     </div>
     {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
+      {tab==='queue'&&<div className="segmented" aria-label={t('Filter publishing queue','تصفية قائمة النشر')} role="group">
+        {([['all',t('All','الكل')],['due',statuses.due],['scheduled',statuses.scheduled],['published',statuses.published]] as const).map(([key,label])=>
+          <button key={key} aria-pressed={queueFilter===key} onClick={()=>setQueueFilter(key)}>{label}</button>)}
+      </div>}
       {tab==='calendar'&&<>
         <label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>
         <p className="hint"><Bell size={15}/>{t('Reminders appear while the app is running. Export a reminder to your device calendar for alerts when it is closed.','التذكير بيظهر والتطبيق مفتوح. صدّر الموعد لتقويم جهازك عشان يوصلك التنبيه وهو مقفول.')}</p>
@@ -73,11 +94,13 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       {shown.length?shown.map(item=>{
         const targets=item.targets??[];
         const published=targets.filter(target=>target.published).length;
+        const status=publicationStatus(item,now);
         return <button className="content-row" key={item.id} onClick={()=>setEntry(item)}>
           <span className="stat-icon violet">{tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
           <span><strong>{item.title}</strong><small>{t(kinds[item.kind][0],kinds[item.kind][1])}{item.date||item.scheduledAt?' · '+formattedSchedule(item,language):''}
             {item.images?.length?' · '+item.images.length+' '+t('images','صور'):''}
             {targets.length?' · '+published+'/'+targets.length+' '+t('published','تم نشره'):''}</small></span>
+          {item.kind==='draft'&&<small className={'publication-state publication-'+status}>{statuses[status]}</small>}
           <ChevronRight size={18}/>
         </button>;
       }):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong></div>}

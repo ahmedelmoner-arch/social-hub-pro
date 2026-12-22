@@ -185,6 +185,9 @@ dialog.draft-dialog {width:min(710px,calc(100% - 24px))}
 .draft-target {display:grid;gap:5px;background:var(--bg);border-radius:10px;padding:8px 10px}
 .draft-target-controls {display:grid;gap:5px;padding-inline-start:17px}
 .draft-target-controls .text-button {justify-self:start}
+.publication-state {flex-shrink:0;max-width:35%;padding:4px 8px;background:var(--soft);color:var(--accent);border-radius:8px;text-align:center}
+.publication-due,.publication-needs-revision {background:#fff0d0;color:#80531c}
+.publication-published,.publication-approved {background:#d8f8ed;color:#08664f}
 
 @media (prefers-reduced-motion:no-preference) {
   html {scroll-behavior:smooth}
