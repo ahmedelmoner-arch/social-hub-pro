@@ -1,13 +1,18 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.121.0';
+import {corsHeaders} from 'npm:@supabase/supabase-js@2.121.0/cors';
 
-const inbox='https://maad-alnashr-inbox.clorox-sales.workers.dev';
+const inboxes=new Map([
+  ['workers','https://maad-alnashr-inbox.clorox-sales.workers.dev'],
+  ['pages','https://nashra-inbox-c9c.pages.dev']
+]);
 const maxImage=8*1024*1024;
 const images=new Set(['image/jpeg','image/png','image/webp','image/gif']);
 const videos=new Set(['video/mp4','video/quicktime','video/webm']);
 const maxVideo=25*1024*1024;
 const cors={
   'access-control-allow-origin':'https://ahmedelmoner-arch.github.io',
-  'access-control-allow-headers':'authorization,apikey,content-type,x-client-info',
+  'access-control-allow-headers':new Headers(corsHeaders).get('access-control-allow-headers')+
+    ',x-region',
   'access-control-allow-methods':'POST, OPTIONS',
   'cache-control':'no-store',
   'x-content-type-options':'nosniff'
@@ -25,9 +30,12 @@ Deno.serve(async request=>{
   const {data:owner}=await acting.rpc('hub_is_owner');
   if(owner!==true)return reply({error:'owner_required'},403);
 
-  let input:{key?:unknown;action?:unknown;after?:unknown;mediaId?:unknown};
+  let input:{key?:unknown;source?:unknown;action?:unknown;after?:unknown;mediaId?:unknown};
   try{input=await request.json();}catch{return reply({error:'invalid_request'},400);}
-  if(typeof input?.key!=='string'||!/^[A-Za-z0-9_-]{32,160}$/.test(input.key))return reply({error:'invalid_key'},400);
+  if(typeof input?.key!=='string'||!/^[A-Za-z0-9_-]{32,160}$/.test(input.key))return reply({error:'invalid_key_format'},400);
+  const source=input.source??'workers';
+  const inbox=typeof source==='string'?inboxes.get(source):undefined;
+  if(!inbox)return reply({error:'unknown_inbox'},400);
   let endpoint:string;
   if(input.action==='list'){
     if(typeof input.after!=='number'||!Number.isSafeInteger(input.after)||input.after<0||input.after>999999999999999)return reply({error:'invalid_cursor'},400);
@@ -39,7 +47,7 @@ Deno.serve(async request=>{
     const upstream=await fetch(inbox+endpoint,{
       headers:{authorization:'Bearer '+input.key},redirect:'error',signal:AbortSignal.timeout(12000)
     });
-    if([401,403].includes(upstream.status))return reply({error:'invalid_key'},401);
+    if([401,403].includes(upstream.status))return reply({error:'key_rejected_by_inbox'},422);
     if(!upstream.ok)return reply({error:'inbox_unavailable'},502);
     if(input.action==='list'){
       const data=await upstream.json();
