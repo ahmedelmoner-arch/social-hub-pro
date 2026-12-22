@@ -5,14 +5,19 @@ import type {Entry} from './types';
 export type DraftImage=NonNullable<Entry['images']>[number];
 export type ImageScope={memberId?:string;localId?:string};
 export const draftImageTypes=['image/jpeg','image/png','image/webp','image/gif'];
-export const maxDraftImages=8;
+export const draftVideoTypes=['video/mp4','video/quicktime','video/webm'];
+export const maxDraftImages=12;
 const maxImageBytes=8*1024*1024;
+export const maxVideoBytes=25*1024*1024;
 const bucket=cloud.storage.from('hub-draft-images');
 const localName=(scope:ImageScope)=>'draft-images'+(scope.localId?'-'+scope.localId:'');
 const objectName=(id:string,member:string)=>member+'/'+id;
 
 export function imageAccepted(file:File){
   return draftImageTypes.includes(file.type)&&file.size>0&&file.size<=maxImageBytes;
+}
+export function videoAccepted(file:File){
+  return draftVideoTypes.includes(file.type)&&file.size>0&&file.size<=maxVideoBytes;
 }
 
 export async function uploadDraftImage(image:DraftImage,file:File,scope:ImageScope){

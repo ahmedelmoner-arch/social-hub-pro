@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
-import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,Plus,Trash2} from 'lucide-react';
+import {Fragment,useEffect,useRef,useState} from 'react';
+import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,Pin,Plus,Search,Trash2,Video} from 'lucide-react';
 import {publicationStatus} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton} from './ui';
@@ -20,6 +20,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
 }){
   const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
   const [queueFilter,setQueueFilter]=useState('all');
+  const [query,setQuery]=useState('');
   const [now,setNow]=useState(Date.now);
   const [entry,setEntry]=useState<Entry|null>(null);
   const [inbox,setInbox]=useState(false);
@@ -28,11 +29,18 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
   const staged=useRef(new Map<string,DraftImage>());
   const scope:ImageScope={memberId,localId:mediaScope};
-  const queue=entries.filter(item=>item.kind==='draft'&&item.scheduledAt)
-    .sort((a,b)=>Date.parse(a.scheduledAt!)-Date.parse(b.scheduledAt!));
-  const shown=tab==='calendar'?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
+  const queue=entries.filter(item=>item.kind==='draft').sort((a,b)=>
+    (a.scheduledAt?Date.parse(a.scheduledAt):Number.MAX_SAFE_INTEGER)-(b.scheduledAt?Date.parse(b.scheduledAt):Number.MAX_SAFE_INTEGER));
+  const next=queue.find(item=>item.scheduledAt&&['scheduled','due'].includes(publicationStatus(item,now)));
+  const search=query.trim().toLocaleLowerCase();
+  const visibleQueue=queue.filter(item=>{
+    if(queueFilter==='all')return true;
+    if(queueFilter==='drafts')return !item.scheduledAt&&publicationStatus(item,now)!=='published';
+    return publicationStatus(item,now)===queueFilter;
+  }).sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned)));
+  const shown=(tab==='calendar'?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
     .sort((a,b)=>(a.scheduledAt||a.date).localeCompare(b.scheduledAt||b.date)):
-    tab==='queue'?queue.filter(item=>queueFilter==='all'||publicationStatus(item,now)===queueFilter):entries;
+    tab==='queue'?visibleQueue:entries).filter(item=>!search||[item.title,item.body].some(value=>value.toLocaleLowerCase().includes(search)));
   const statuses={
     published:t('Published','تم النشر'),due:t('Due','حان وقت النشر'),scheduled:t('Upcoming','قادم'),
     approved:t('Approved','معتمد'),draft:t('Draft','مسودة'),pending:t('Pending review','بانتظار المراجعة'),
@@ -45,6 +53,21 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};
   },[]);
   const newDraft=()=>{setInitialFiles([]);setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});};
+  function openDraft(item:Entry){setInitialFiles([]);setEntry(item);}
+  function dayGroup(item:Entry){return item.pinned?'pinned':draftDate(item);}
+  function groupLabel(group:string){
+    if(group==='pinned')return t('Pinned','مثبّت');
+    if(!group)return t('Without a time','من غير موعد');
+    return new Intl.DateTimeFormat(language,{dateStyle:'full'}).format(new Date(group+'T12:00:00'));
+  }
+  function countdown(item:Entry){
+    if(!item.scheduledAt)return '';
+    const remaining=Date.parse(item.scheduledAt)-now;
+    const minute=60000,hour=60*minute,day=24*hour;
+    const unit=Math.abs(remaining)>=day?'day':Math.abs(remaining)>=hour?'hour':'minute';
+    const interval=unit==='day'?day:unit==='hour'?hour:minute;
+    return new Intl.RelativeTimeFormat(language,{numeric:'auto'}).format(Math.ceil(remaining/interval),unit);
+  }
 
   async function enableNotifications(){
     if(typeof Notification==='undefined')return;
@@ -88,26 +111,35 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
     </div>
     {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
+      {tab==='queue'&&next&&<button className="studio-next" onClick={()=>openDraft(next)}>
+        <Clock3 size={24}/><span><small>{publicationStatus(next,now)==='due'?t('Due now','موعد مستحق'):t('Next publication','موعد النشر القادم')}</small>
+          <strong>{next.title}</strong><small>{formattedSchedule(next,language)} · {countdown(next)}</small></span><ChevronRight size={19}/>
+      </button>}
+      <label className="search studio-search"><Search size={17}/><input type="search" aria-label={t('Find a post','ابحث عن منشور')}
+        placeholder={t('Search titles or captions','ابحث بالعنوان أو الكابشن')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
       {tab==='queue'&&<div className="segmented" aria-label={t('Filter publishing queue','تصفية قائمة النشر')} role="group">
-        {([['all',t('All','الكل')],['due',statuses.due],['scheduled',statuses.scheduled],['published',statuses.published]] as const).map(([key,label])=>
+        {([['all',t('All','الكل')],['due',statuses.due],['scheduled',statuses.scheduled],['drafts',t('Drafts without a time','مسودات بدون موعد')],['published',statuses.published]] as const).map(([key,label])=>
           <button key={key} aria-pressed={queueFilter===key} onClick={()=>setQueueFilter(key)}>{label}</button>)}
       </div>}
       {tab==='calendar'&&<>
         <label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>
         <p className="hint"><Bell size={15}/>{t('Reminders appear while the app is running. Export a reminder to your device calendar for alerts when it is closed.','التذكير بيظهر والتطبيق مفتوح. صدّر الموعد لتقويم جهازك عشان يوصلك التنبيه وهو مقفول.')}</p>
       </>}
-      {shown.length?shown.map(item=>{
+      {shown.length?shown.map((item,index)=>{
         const targets=item.targets??[];
         const published=targets.filter(target=>target.published).length;
         const status=publicationStatus(item,now);
-        return <button className="content-row" key={item.id} onClick={()=>{setInitialFiles([]);setEntry(item);}}>
-          <span className="stat-icon violet">{tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
+        const group=dayGroup(item);
+        return <Fragment key={item.id}>
+          {tab==='queue'&&(index===0||dayGroup(shown[index-1])!==group)&&<h3 className="studio-day">{groupLabel(group)}</h3>}
+          <button className="content-row" onClick={()=>openDraft(item)}>
+          <span className="stat-icon violet">{item.pinned?<Pin size={19}/>:item.images?.some(media=>media.mime?.startsWith('video/'))?<Video size={19}/>:tab==='calendar'?<CalendarDays size={19}/>:<FileText size={19}/>}</span>
           <span><strong>{item.title}</strong><small>{t(kinds[item.kind][0],kinds[item.kind][1])}{item.date||item.scheduledAt?' · '+formattedSchedule(item,language):''}
-            {item.images?.length?' · '+item.images.length+' '+t('images','صور'):''}
+            {item.images?.length?' · '+item.images.length+' '+t('attachments','مرفقات'):''}
             {targets.length?' · '+published+'/'+targets.length+' '+t('published','تم نشره'):''}</small></span>
           {item.kind==='draft'&&<small className={'publication-state publication-'+status}>{statuses[status]}</small>}
           <ChevronRight size={18}/>
-        </button>;
+        </button></Fragment>;
       }):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong></div>}
     </section>}
     {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)}

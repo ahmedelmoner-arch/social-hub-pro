@@ -177,6 +177,13 @@ dialog.draft-dialog {width:min(710px,calc(100% - 24px))}
 .draft-image-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px}
 .draft-image {min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .draft-image img,.draft-image-placeholder {width:100%;height:108px;object-fit:cover}
+.draft-image video {display:block;width:100%;min-height:108px;max-height:280px;background:#151225}
+.studio-search {width:min(360px,100%)}
+.studio-search input {width:100%}
+.studio-next {display:flex;align-items:center;text-align:start;gap:13px;padding:18px;border-radius:17px;background:var(--hero-gradient);color:#fff}
+.studio-next span {display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.studio-next small {color:#ede4ff}
+.studio-day {font-size:13px;font-weight:750;margin:8px 0 1px;color:var(--muted)}
 .draft-image-placeholder {display:grid;place-items:center;color:var(--muted);font-size:12px}
 .draft-image-actions {display:flex;align-items:center;gap:2px;padding-inline:6px}
 .draft-image-actions small {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-inline-end:auto}

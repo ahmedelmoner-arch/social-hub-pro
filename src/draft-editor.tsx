@@ -2,11 +2,11 @@ import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {ArrowDownToLine,CalendarPlus,ExternalLink,ImagePlus,Trash2,X} from 'lucide-react';
 import {contentSchema} from '../shared/model.mjs';
-import {needsScheduleApproval} from '../shared/publication.mjs';
+import {needsScheduleApproval,quickPublicationTime} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton,Modal} from './ui';
 import type {Text} from './ui';
-import {draftImageTypes,imageAccepted,maxDraftImages,readDraftImage} from './draft-images';
+import {draftImageTypes,draftVideoTypes,imageAccepted,maxDraftImages,readDraftImage,videoAccepted} from './draft-images';
 import type {DraftImage,ImageScope} from './draft-images';
 import {downloadBlob,exportReminder,localDateTime} from './scheduling';
 
@@ -31,15 +31,28 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
   const targets=entry.targets??[];
 
   function attach(selected:File[]){
+    const hasVideo=images.some(image=>image.mime?.startsWith('video/'));
+    if(selected.some(file=>file.type.startsWith('video/'))||hasVideo){
+      const video=selected[0];
+      if(images.length||selected.length!==1||!video||!videoAccepted(video)){
+        setError(t('Choose one MP4, MOV or WebM video up to 25 MB in a draft without other attachments.','اختار فيديو واحد MP4 أو MOV أو WebM لحد ٢٥ ميجابايت في مسودة من غير مرفقات تانية.'));
+        return;
+      }
+      const image={id:crypto.randomUUID(),name:video.name.slice(0,240)||'reel',mime:video.type as DraftImage['mime']};
+      setFiles([{image,file:video}]);
+      setEntry(current=>({...current,images:[image]}));
+      setError('');
+      return;
+    }
     const valid=selected.filter(imageAccepted);
     const room=maxDraftImages-images.length;
     const incoming=valid.slice(0,room).map(file=>({
-      file,image:{id:crypto.randomUUID(),name:file.name.slice(0,240)||'image'}
+      file,image:{id:crypto.randomUUID(),name:file.name.slice(0,240)||'image',mime:file.type as DraftImage['mime']}
     }));
     setFiles(current=>[...current,...incoming]);
     setEntry(current=>({...current,images:[...(current.images??[]),...incoming.map(item=>item.image)]}));
     setError(valid.length<selected.length?t('Use JPG, PNG, WebP or GIF images up to 8 MB.','استخدم JPG أو PNG أو WebP أو GIF بحجم لا يزيد عن ٨ ميجابايت للصورة.'):
-      valid.length>room?t('A draft holds up to 8 images.','الحد الأقصى ٨ صور للمسودة.'):'');
+      valid.length>room?t('A draft holds up to 12 images.','الحد الأقصى ١٢ صورة للمسودة.'):'');
   }
   function detach(id:string){
     setFiles(current=>current.filter(item=>item.image.id!==id));
@@ -82,6 +95,16 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
     finally{setBusy(false);}
   }
   function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();void persist();}
+  function quickTime(option:string){
+    if(option==='none'){setDate('');setTime('');return;}
+    const slot=localDateTime(quickPublicationTime(option,Date.now()));
+    setDate(slot.date);setTime(slot.time);
+  }
+  function markPublished(){
+    setEntry(current=>({...current,publishedAt:current.publishedAt?undefined:new Date().toISOString(),
+      pinned:current.publishedAt?current.pinned:false,
+      targets:current.targets?.map(target=>({...target,published:!current.publishedAt}))}));
+  }
   async function erase(){
     if(busy||!window.confirm(t('Delete this content item?','حذف عنصر المحتوى؟')))return;
     setBusy(true);
@@ -98,8 +121,8 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
       <label>{entry.kind==='draft'?t('Caption','الكابشن'):t('Content','المحتوى')}<textarea rows={5} maxLength={50000} disabled={busy} value={entry.body} onChange={event=>setEntry({...entry,body:event.target.value})}/></label>
       {entry.kind==='draft'&&<>
         <section className="draft-section">
-          <div className="section-head"><div><h3>{t('Post images','صور المنشور')}</h3><small>{images.length}/{maxDraftImages}</small></div>
-            <label className="secondary file-label"><ImagePlus size={17}/>{t('Attach images','أرفق صور')}<input type="file" accept={draftImageTypes.join(',')} multiple disabled={busy||images.length>=maxDraftImages} onChange={event=>{
+          <div className="section-head"><div><h3>{t('Post media','وسائط المنشور')}</h3><small>{t('Up to 12 images or one video','لحد ١٢ صورة أو فيديو واحد')}</small></div>
+            <label className="secondary file-label"><ImagePlus size={17}/>{t('Attach media','أرفق صور أو فيديو')}<input type="file" accept={[...draftImageTypes,...draftVideoTypes].join(',')} multiple disabled={busy||images.length>=maxDraftImages||images.some(image=>image.mime?.startsWith('video/'))} onChange={event=>{
               const next=Array.from(event.target.files??[]);event.target.value='';attach(next);
             }}/></label>
           </div>
@@ -149,6 +172,10 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
       </section>}
       <section className="draft-section">
         <h3>{t('Schedule','الجدولة')}</h3>
+        {entry.kind==='draft'&&<div className="segmented" role="group" aria-label={t('Quick schedule','الجدولة السريعة')}>
+          {([['hour',t('In one hour','بعد ساعة')],['morning',t('Tomorrow morning','بكرة الصبح')],['week',t('In one week','بعد أسبوع')],['none',t('No time','بدون موعد')]] as const)
+            .map(([key,label])=><button type="button" key={key} disabled={busy} onClick={()=>quickTime(key)}>{label}</button>)}
+        </div>}
         {entry.kind==='draft'&&entry.suggestedAt&&<div className="dialog-actions">
           <small>{t('Suggested time','الموعد المقترح')} · {new Date(entry.suggestedAt).toLocaleString()}</small>
           <button type="button" className="secondary" disabled={busy} onClick={()=>{
@@ -167,6 +194,15 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
           <option value={60}>{t('1 hour before','قبل ساعة')}</option>
           <option value={1440}>{t('1 day before','قبل يوم')}</option>
         </select></label>}
+        {entry.kind==='draft'&&<label className="check"><input type="checkbox" disabled={busy} checked={Boolean(entry.pinned)}
+          onChange={event=>setEntry({...entry,pinned:event.target.checked})}/>{t('Pin this draft','ثبّت المسودة في الأعلى')}</label>}
+        {entry.kind==='draft'&&exists&&<div className="dialog-actions">
+          {entry.publishedAt&&<small>{t('Recorded publishing time','وقت النشر المسجّل')} · {new Date(entry.publishedAt).toLocaleString()}
+            {entry.scheduledAt&&entry.publishedAt>entry.scheduledAt?' · '+t('Published after its scheduled time','اتنشر بعد الموعد'):''}</small>}
+          <button type="button" className="secondary" disabled={busy} onClick={markPublished}>
+            {entry.publishedAt?t('Return to draft','رجّع كمسودة'):t('Record as published','سجّل إنه اتنشر')}
+          </button>
+        </div>}
       </section>
       {error&&<p role="alert" className="error">{error}</p>}
       <div className="dialog-actions">
@@ -196,10 +232,12 @@ function ImageTile({image,file,scope,t,busy,remove}:{
     return ()=>{disposed=true;if(url)URL.revokeObjectURL(url);};
   },[image.id,file,scope.memberId,scope.localId]);
   return <div className="draft-image">
-    {preview?<img src={preview.url} alt={image.name}/>:<div className="draft-image-placeholder">{unavailable?t('Image unavailable','الصورة غير متاحة'):t('Loading image…','جارٍ تحميل الصورة…')}</div>}
+    {preview?(preview.blob.type.startsWith('video/')||image.mime?.startsWith('video/')
+      ?<video controls preload="metadata" src={preview.url} aria-label={image.name}/>
+      :<img src={preview.url} alt={image.name}/>):<div className="draft-image-placeholder">{unavailable?t('Media unavailable','الوسائط غير متاحة'):t('Loading media…','جارٍ تحميل الوسائط…')}</div>}
     <div className="draft-image-actions"><small title={image.name}>{image.name}</small>
-      {preview&&<IconButton label={t('Download image','تنزيل الصورة')} click={()=>downloadBlob(preview.blob,image.name)}><ArrowDownToLine size={15}/></IconButton>}
-      <button className="icon-button" type="button" disabled={busy} aria-label={t('Remove image','إزالة الصورة')} onClick={remove}><X size={17}/></button>
+      {preview&&<IconButton label={preview.blob.type.startsWith('video/')?t('Download video','تنزيل الفيديو'):t('Download image','تنزيل الصورة')} click={()=>downloadBlob(preview.blob,image.name)}><ArrowDownToLine size={15}/></IconButton>}
+      <button className="icon-button" type="button" disabled={busy} aria-label={t('Remove attachment','إزالة المرفق')} onClick={remove}><X size={17}/></button>
     </div>
   </div>;
 }

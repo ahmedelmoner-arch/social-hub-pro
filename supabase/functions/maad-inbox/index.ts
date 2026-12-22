@@ -3,6 +3,8 @@ import {createClient} from 'npm:@supabase/supabase-js@2.121.0';
 const inbox='https://maad-alnashr-inbox.clorox-sales.workers.dev';
 const maxImage=8*1024*1024;
 const images=new Set(['image/jpeg','image/png','image/webp','image/gif']);
+const videos=new Set(['video/mp4','video/quicktime','video/webm']);
+const maxVideo=25*1024*1024;
 const cors={
   'access-control-allow-origin':'https://ahmedelmoner-arch.github.io',
   'access-control-allow-headers':'authorization,apikey,content-type,x-client-info',
@@ -30,7 +32,7 @@ Deno.serve(async request=>{
   if(input.action==='list'){
     if(typeof input.after!=='number'||!Number.isSafeInteger(input.after)||input.after<0||input.after>999999999999999)return reply({error:'invalid_cursor'},400);
     endpoint='/v1/inbox?after='+input.after;
-  }else if(input.action==='image'&&typeof input.mediaId==='string'&&/^[0-9a-f]{64}$/.test(input.mediaId)){
+  }else if((input.action==='image'||input.action==='media')&&typeof input.mediaId==='string'&&/^[0-9a-f]{64}$/.test(input.mediaId)){
     endpoint='/v1/media/'+input.mediaId;
   }else return reply({error:'invalid_request'},400);
   try{
@@ -45,7 +47,8 @@ Deno.serve(async request=>{
     }
     const mime=upstream.headers.get('content-type')?.split(';')[0]??'';
     const size=Number(upstream.headers.get('content-length'));
-    if(!images.has(mime)||!Number.isSafeInteger(size)||size<1||size>maxImage)return reply({error:'unsupported_image'},413);
+    const limit=images.has(mime)?maxImage:input.action==='media'&&videos.has(mime)?maxVideo:0;
+    if(!Number.isSafeInteger(size)||size<1||size>limit)return reply({error:'unsupported_media'},413);
     const bytes=await upstream.arrayBuffer();
     if(bytes.byteLength!==size)return reply({error:'invalid_image'},502);
     return new Response(bytes,{headers:{...cors,'content-type':'application/octet-stream'}});

@@ -41,10 +41,14 @@ export const contentSchema = z.object({
   body:z.string().max(50000), date:z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
   scheduledAt:z.iso.datetime().optional(),
   suggestedAt:z.iso.datetime().optional(),
+  pinned:z.boolean().optional(),
+  publishedAt:z.iso.datetime().optional(),
   reviewStatus:z.enum(['pending','needs-revision','approved']).optional(),
   reviewNote:z.string().trim().max(1000).optional(),
   remindMinutes:z.union([z.literal(0),z.literal(15),z.literal(30),z.literal(60),z.literal(1440)]).optional(),
-  images:z.array(z.object({id:z.uuid(),name:z.string().min(1).max(240)})).max(8)
+  images:z.array(z.object({id:z.uuid(),name:z.string().min(1).max(240),mime:z.enum([
+    'image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','video/webm'
+  ]).optional()})).max(12)
     .refine(items=>new Set(items.map(item=>item.id)).size===items.length).optional(),
   targets:z.array(z.object({
     accountId:z.uuid(), mode:z.enum(['manual','automatic-requested']), published:z.boolean()

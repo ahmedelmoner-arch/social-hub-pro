@@ -2,7 +2,8 @@ import {useState} from 'react';
 import type {FormEvent} from 'react';
 import {z} from 'zod';
 import {cloud} from './cloud';
-import {draftImageTypes,maxDraftImages} from './draft-images';
+import {draftImageTypes,draftVideoTypes,maxDraftImages} from './draft-images';
+import type {DraftImage} from './draft-images';
 import type {QueuedImage} from './draft-editor';
 import type {Entry} from './types';
 import {Modal} from './ui';
@@ -19,8 +20,9 @@ const MAX_IMAGE_BYTES=8*1024*1024;
 const pairLink='https://maad-alnashr-inbox.clorox-sales.workers.dev/pair';
 
 function supported(draft:Draft){
-  return draft.kind!=='reel'&&draft.caption.length<=50000&&draft.media.length<=maxDraftImages&&
-    draft.media.every(file=>draftImageTypes.includes(file.mime)&&file.size<=MAX_IMAGE_BYTES);
+  if(draft.caption.length>50000)return false;
+  if(draft.kind==='reel')return draft.media.length===1&&draftVideoTypes.includes(draft.media[0].mime)&&draft.media[0].size<=25*1024*1024;
+  return draft.media.length<=maxDraftImages&&draft.media.every(file=>draftImageTypes.includes(file.mime)&&file.size<=MAX_IMAGE_BYTES);
 }
 
 export function MaadInbox({t,existing,close,select}:{
@@ -59,13 +61,13 @@ export function MaadInbox({t,existing,close,select}:{
     try{
       const files:QueuedImage[]=[];
       for(const media of draft.media){
-        const result=await cloud.functions.invoke<Blob>('maad-inbox',{body:{key:key.trim(),action:'image',mediaId:media.id}});
+        const result=await cloud.functions.invoke<Blob>('maad-inbox',{body:{key:key.trim(),action:'media',mediaId:media.id}});
         if(result.error||!(result.data instanceof Blob)||result.data.size!==media.size){
-          throw new Error(t('Could not download an image from the source draft.','تعذّر تنزيل صورة من المسودة الأصلية.'));
+          throw new Error(t('Could not download an attachment from the source draft.','تعذّر تنزيل مرفق من المسودة الأصلية.'));
         }
-        const extension=media.mime.split('/')[1].replace('jpeg','jpg');
-        const name='maad-image-'+(files.length+1)+'.'+extension;
-        files.push({image:{id:crypto.randomUUID(),name},file:new File([result.data],name,{type:media.mime})});
+        const extension=media.mime.split('/')[1].replace('jpeg','jpg').replace('quicktime','mov');
+        const name='maad-media-'+(files.length+1)+'.'+extension;
+        files.push({image:{id:crypto.randomUUID(),name,mime:media.mime as DraftImage['mime']},file:new File([result.data],name,{type:media.mime})});
       }
       const title=draft.caption.split(/\r?\n/).find(line=>line.trim())?.trim().slice(0,100)||t('Imported draft','مسودة مستوردة');
       select({id:draft.id,kind:'draft',title,body:draft.caption,date:'',reviewStatus:'pending',
@@ -93,7 +95,7 @@ export function MaadInbox({t,existing,close,select}:{
       {supported(draft)?
         <button className="secondary" disabled={busy||existing.has(draft.id)} onClick={()=>void importDraft(draft)}>
           {existing.has(draft.id)?t('Already imported','مستوردة بالفعل'):t('Open as draft','افتح كمسودة')}
-        </button>:<small>{t('This draft exceeds the current text or image limits, or contains video.','المسودة فيها فيديو أو بتتجاوز حدود النص أو الصور الحالية.')}</small>}
+        </button>:<small>{t('This draft exceeds the current text or media limits.','المسودة بتتجاوز حدود النص أو الوسائط الحالية.')}</small>}
     </section>)}
     {more&&<form onSubmit={event=>void list(event,true)}><button className="secondary" disabled={busy}>{t('Load more','حمّل المزيد')}</button></form>}
   </Modal>;
