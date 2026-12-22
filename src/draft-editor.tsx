@@ -14,10 +14,10 @@ export const kinds={draft:['Draft','مسودة'],caption:['Caption','كابشن'
 type Target=NonNullable<Entry['targets']>[number];
 export type QueuedImage={image:DraftImage;file:File};
 
-export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,disabled,save,remove,open,close,report}:{
+export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,disabled,save,remove,duplicate,open,close,report}:{
   item:Entry;exists:boolean;accounts:Account[];canOpen:(id:string)=>boolean;scope:ImageScope;t:Text;disabled:boolean;
   initialFiles?:QueuedImage[];
-  save:(entry:Entry,images:QueuedImage[])=>Promise<boolean>;remove:()=>Promise<boolean>;
+  save:(entry:Entry,images:QueuedImage[])=>Promise<boolean>;remove:()=>Promise<boolean>;duplicate:()=>void;
   open:(account:Account)=>void;close:()=>void;report:(message:string)=>void;
 }){
   const [entry,setEntry]=useState(()=>item.scheduledAt&&!item.reviewStatus?{...item,reviewStatus:'approved' as const}:item);
@@ -207,6 +207,8 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
       {error&&<p role="alert" className="error">{error}</p>}
       <div className="dialog-actions">
         {exists&&<button className="danger" type="button" disabled={busy||disabled} onClick={()=>void erase()}><Trash2 size={16}/>{t('Delete','حذف')}</button>}
+        {exists&&item.kind==='draft'&&<button type="button" className="secondary" disabled={busy||disabled} onClick={duplicate}>
+          {t('Duplicate saved draft','اعمل نسخة من المسودة المحفوظة')}</button>}
         <button type="button" className="secondary" onClick={()=>void navigator.clipboard.writeText(entry.body).then(()=>report(t('Copied','تم النسخ'))).catch(reason=>setError(String(reason)))}>{entry.kind==='draft'?t('Copy caption','نسخ الكابشن'):t('Copy content','نسخ المحتوى')}</button>
         {entry.kind==='draft'&&date&&time&&<button type="button" className="secondary" onClick={()=>{const parsed=parse();if(parsed)exportReminder(parsed,t);}}><CalendarPlus size={16}/>{t('Export reminder','صدّر التذكير')}</button>}
         <button className="primary" disabled={busy||disabled}>{busy?t('Saving…','جارٍ الحفظ…'):t('Save','حفظ')}</button>

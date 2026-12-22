@@ -5,16 +5,14 @@ import type {Account,Entry} from './types';
 import {Modal} from './ui';
 import type {Text} from './ui';
 
-const defaultTimes='08:00, 11:00, 14:00, 18:00, 21:00';
-let lastApprovedTimes=defaultTimes;
-
-export function BatchSchedule({entries,accounts,save,close,t,language,disabled}:{entries:Entry[];accounts:Account[];
-  save:(entries:Entry[])=>Promise<boolean>;close:()=>void;t:Text;language:string;disabled:boolean}){
+export function BatchSchedule({entries,accounts,save,close,t,language,disabled,approvedTimes,rememberTimes}:{entries:Entry[];accounts:Account[];
+  save:(entries:Entry[])=>Promise<boolean>;close:()=>void;t:Text;language:string;disabled:boolean;
+  approvedTimes:string;rememberTimes:(times:string)=>void}){
   const candidates=entries.filter(entry=>entry.kind==='draft'&&!entry.scheduledAt&&publicationStatus(entry,Date.now())!=='published');
   const [selected,setSelected]=useState(()=>new Set(candidates.slice(-5).map(entry=>entry.id)));
   const [accountId,setAccountId]=useState(accounts[0]?.id??'');
   const [start,setStart]=useState(()=>localDateTime(new Date()).date);
-  const [times,setTimes]=useState(lastApprovedTimes);
+  const [times,setTimes]=useState(approvedTimes);
   const [preview,setPreview]=useState<{baseline:Entry[];updates:Entry[]}|null>(null);
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false);
@@ -47,7 +45,7 @@ export function BatchSchedule({entries,accounts,save,close,t,language,disabled}:
     setBusy(true);
     try{
       if(await save(entries.map(entry=>updates.get(entry.id)??entry))){
-        lastApprovedTimes=times;
+        rememberTimes(times);
         close();
       }
       else setMessage(t('Could not save the schedule.','تعذّر حفظ جدول النشر.'));

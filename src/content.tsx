@@ -21,11 +21,13 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
 }){
   const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
   const [queueFilter,setQueueFilter]=useState('all');
+  const [accountFilter,setAccountFilter]=useState('');
   const [query,setQuery]=useState('');
   const [now,setNow]=useState(Date.now);
   const [entry,setEntry]=useState<Entry|null>(null);
   const [inbox,setInbox]=useState(false);
   const [batch,setBatch]=useState(false);
+  const [approvedTimes,setApprovedTimes]=useState('08:00, 11:00, 14:00, 18:00, 21:00');
   const [initialFiles,setInitialFiles]=useState<QueuedImage[]>([]);
   const [month,setMonth]=useState(localDateTime(new Date()).date.slice(0,7));
   const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
@@ -33,7 +35,8 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   const scope:ImageScope={memberId,localId:mediaScope};
   const queue=entries.filter(item=>item.kind==='draft').sort((a,b)=>
     (a.scheduledAt?Date.parse(a.scheduledAt):Number.MAX_SAFE_INTEGER)-(b.scheduledAt?Date.parse(b.scheduledAt):Number.MAX_SAFE_INTEGER));
-  const next=queue.find(item=>item.scheduledAt&&['scheduled','due'].includes(publicationStatus(item,now)));
+  const matchesAccount=(item:Entry)=>!accountFilter||item.targets?.some(target=>target.accountId===accountFilter);
+  const next=queue.find(item=>matchesAccount(item)&&item.scheduledAt&&['scheduled','due'].includes(publicationStatus(item,now)));
   const search=query.trim().toLocaleLowerCase();
   const visibleQueue=queue.filter(item=>{
     if(queueFilter==='all')return true;
@@ -42,7 +45,9 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   }).sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned)));
   const shown=(tab==='calendar'?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
     .sort((a,b)=>(a.scheduledAt||a.date).localeCompare(b.scheduledAt||b.date)):
-    tab==='queue'?visibleQueue:entries).filter(item=>!search||[item.title,item.body].some(value=>value.toLocaleLowerCase().includes(search)));
+    tab==='queue'?visibleQueue:entries).filter(item=>
+      matchesAccount(item)&&
+      (!search||[item.title,item.body].some(value=>value.toLocaleLowerCase().includes(search))));
   const statuses={
     published:t('Published','تم النشر'),due:t('Due','حان وقت النشر'),scheduled:t('Upcoming','قادم'),
     approved:t('Approved','معتمد'),draft:t('Draft','مسودة'),pending:t('Pending review','بانتظار المراجعة'),
@@ -56,6 +61,13 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   },[]);
   const newDraft=()=>{setInitialFiles([]);setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});};
   function openDraft(item:Entry){setInitialFiles([]);setEntry(item);}
+  function duplicateDraft(item:Entry){
+    openDraft({
+      id:crypto.randomUUID(),kind:'draft',title:item.title,body:item.body,date:'',
+      images:item.images,remindMinutes:item.remindMinutes,
+      targets:item.targets?.map(target=>({...target,published:false}))
+    });
+  }
   function dayGroup(item:Entry){return item.pinned?'pinned':draftDate(item);}
   function groupLabel(group:string){
     if(group==='pinned')return t('Pinned','مثبّت');
@@ -122,6 +134,12 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       </button>}
       <label className="search studio-search"><Search size={17}/><input type="search" aria-label={t('Find a post','ابحث عن منشور')}
         placeholder={t('Search titles or captions','ابحث بالعنوان أو الكابشن')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+      {accounts.length>0&&<label>{t('Publishing account','حساب النشر')}
+        <select value={accountFilter} onChange={event=>setAccountFilter(event.target.value)}>
+          <option value="">{t('All destinations','كل وجهات النشر')}</option>
+          {accounts.map(account=><option key={account.id} value={account.id}>{account.name} · {account.platform}</option>)}
+        </select>
+      </label>}
       {tab==='queue'&&<div className="segmented" aria-label={t('Filter publishing queue','تصفية قائمة النشر')} role="group">
         {([['all',t('All','الكل')],['due',statuses.due],['scheduled',statuses.scheduled],['drafts',t('Drafts without a time','مسودات بدون موعد')],['published',statuses.published]] as const).map(([key,label])=>
           <button key={key} aria-pressed={queueFilter===key} onClick={()=>setQueueFilter(key)}>{label}</button>)}
@@ -149,9 +167,10 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     </section>}
     {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)}
       select={(item,files)=>{setInitialFiles(files);setInbox(false);setEntry(item);}}/>}
-    {batch&&<BatchSchedule {...{entries,save,disabled,t,language}} accounts={accounts.filter(account=>canOpen(account.id))} close={()=>setBatch(false)}/>}
+    {batch&&<BatchSchedule {...{entries,save,disabled,t,language,approvedTimes}} rememberTimes={setApprovedTimes}
+      accounts={accounts.filter(account=>canOpen(account.id))} close={()=>setBatch(false)}/>}
     {entry&&<DraftEditor key={entry.id} item={entry} initialFiles={initialFiles} exists={entries.some(item=>item.id===entry.id)} {...{accounts,canOpen,scope,t,disabled,open,report}}
-      save={saveDraft} remove={()=>removeDraft(entry)} close={()=>setEntry(null)}/>}
+      save={saveDraft} remove={()=>removeDraft(entry)} duplicate={()=>duplicateDraft(entry)} close={()=>setEntry(null)}/>}
   </>;
 }
 
