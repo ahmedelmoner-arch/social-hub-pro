@@ -5,10 +5,9 @@ import {ArrowDown,Eye,EyeOff,Layers3,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} f
 import {App} from './app';
 import {Admin} from './admin';
 import {cloud,checked} from './cloud';
-import type {Member,Payment,Plan,Upgrade} from './cloud';
-import {contentSchema,stateSchema} from '../shared/model.mjs';
+import type {Member,OwnerData,Payment,Plan,Upgrade} from './cloud';
+import {accountSchema,contentSchema,mergeLegacyAccounts,stateSchema} from '../shared/model.mjs';
 import {readDraftImage,uploadDraftImage} from './draft-images';
-import type {Entry} from './types';
 import {IconButton,Modal} from './ui';
 import {PublicPlans} from './public-plans';
 import {OwnerChallenge} from './owner-security';
@@ -163,33 +162,36 @@ function SignedIn({userId,signOut,signOutError}:{userId:string;signOut:()=>void;
   if(!ready||issue)return <Frame><p>{issue||'جارٍ تحميل حسابك…'}</p>{issue&&<button className="secondary" onClick={()=>void refresh()}>إعادة المحاولة</button>}{logout}</Frame>;
   if(ownerIdentity&&!owner)return <Frame><OwnerChallenge verified={()=>void refresh()} signOut={signOut}/></Frame>;
   if(owner){
-    async function saveDrafts(content:Entry[]){
+    async function saveWorkspace(data:OwnerData){
       if(version.current===null){
-        const result=await cloud.from('hub_owner_studio').insert({user_id:userId,content}).select('version').single();
+        const result=await cloud.from('hub_owner_studio').insert({user_id:userId,...data}).select('version').single();
         if(result.error?.code==='23505')throw new Error(workspaceConflict);
         version.current=checked(result)!.version;
         return;
       }
-      const row=checked(await cloud.from('hub_owner_studio').update({content}).eq('user_id',userId).eq('version',version.current).select('version').maybeSingle());
+      const row=checked(await cloud.from('hub_owner_studio').update(data).eq('user_id',userId).eq('version',version.current).select('version').maybeSingle());
       if(!row)throw new Error(workspaceConflict);
       version.current=row.version;
     }
     return <App owner={{
-      userId,panel:<Admin/>,controls:logout,saveDrafts,
-      readDrafts:async legacy=>{
-        const row=checked(await cloud.from('hub_owner_studio').select('content,version').eq('user_id',userId).maybeSingle());
+      userId,panel:<Admin/>,controls:logout,saveWorkspace,
+      readWorkspace:async legacy=>{
+        const row=checked(await cloud.from('hub_owner_studio').select('accounts,content,version').eq('user_id',userId).maybeSingle());
         version.current=row?.version??null;
-        if(row)return contentSchema.array().parse(row.content);
-        if(!legacy.length)return legacy;
-        const images=new Map(legacy.flatMap(entry=>entry.images??[]).map(image=>[image.id,image]));
+        const synced=row?accountSchema.array().parse(row.accounts):[];
+        const data={
+          accounts:mergeLegacyAccounts(synced,legacy.accounts),
+          content:row?contentSchema.array().parse(row.content):legacy.content
+        };
+        const images=new Map((row?[]:legacy.content).flatMap(entry=>entry.images??[]).map(image=>[image.id,image]));
         for(const image of images.values()){
           const blob=await readDraftImage(image,{localId:userId});
           if(blob&&!await readDraftImage(image,{memberId:userId}).catch(()=>null)){
             await uploadDraftImage(image,new File([blob],image.name,{type:blob.type}),{memberId:userId});
           }
         }
-        await saveDrafts(legacy);
-        return legacy;
+        if(data.accounts.length>synced.length||!row&&data.content.length)await saveWorkspace(data);
+        return data;
       }
     }}/>;
   }

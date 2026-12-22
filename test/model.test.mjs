@@ -1,7 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {contentSchema,externalOnly,initialState,partition,stateSchema,webUrl} from '../shared/model.mjs';
+import {contentSchema,externalOnly,initialState,mergeLegacyAccounts,partition,stateSchema,webUrl} from '../shared/model.mjs';
+
+test('owner migration merges profiles from another device without overwriting cloud edits',()=>{
+  const cloud=[{id:'shared-profile',name:'Cloud name'}];
+  const local=[{id:'shared-profile',name:'Old local name'},{id:'phone-profile',name:'Phone profile'}];
+  const merged=mergeLegacyAccounts(cloud,local);
+  assert.deepEqual(merged,[cloud[0],local[1]]);
+  assert.deepEqual(mergeLegacyAccounts(merged,local),merged);
+});
 
 test('legacy drafts remain intact and scheduled drafts keep image references and publishing targets',()=>{
   const legacy={id:randomUUID(),kind:'draft',title:'Legacy draft',body:'Caption',date:'2026-12-22'};

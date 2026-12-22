@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import type {Entry,State} from './types';
+import type {State} from './types';
 
 export const cloud=createClient(
   'https://lpvcmqagvoakigszdnvg.supabase.co',
@@ -20,9 +20,10 @@ export type OwnerWorkspace={
   userId:string;
   panel:React.ReactNode;
   controls:React.ReactNode;
-  readDrafts:(legacy:Entry[])=>Promise<Entry[]>;
-  saveDrafts:(entries:Entry[])=>Promise<void>;
+  readWorkspace:(legacy:OwnerData)=>Promise<OwnerData>;
+  saveWorkspace:(data:OwnerData)=>Promise<void>;
 };
+export type OwnerData=Pick<State,'accounts'|'content'>;
 export function checked<T>({data,error}:{data:T;error:{message:string}|null}):T{
   if(error)throw new Error(error.message);
   return data;

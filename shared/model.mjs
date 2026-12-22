@@ -65,3 +65,8 @@ export const stateSchema = z.object({
 export const initialState = stateSchema.parse({accounts:[],content:[],settings:{
   language:'en',theme:'light',compact:false,notifications:false,focus:false,suspend:true,startup:false,tray:false
 }});
+
+export function mergeLegacyAccounts(synced,local){
+  const ids=new Set(synced.map(account=>account.id));
+  return [...synced,...local.filter(account=>!ids.has(account.id))];
+}

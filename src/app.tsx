@@ -54,7 +54,13 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         const saved=managed?await managed.read():hub?await hub.read():JSON.parse(localStorage.getItem(workspaceKey)??'null');
         const current=saved?stateSchema.parse(saved):
           managed||owner?{...initialState,settings:{...initialState.settings,language:'ar' as const}}:initialState;
-        setState(owner?{...current,content:await owner.readDrafts(current.content)}:current);
+        if(owner){
+          const workspace=await owner.readWorkspace(current);
+          if(current.accounts.length||current.content.length){
+            localStorage.setItem(workspaceKey,JSON.stringify({...current,accounts:[],content:[]}));
+          }
+          setState({...current,...workspace});
+        }else setState(current);
         setReady(true);
       } catch(reason){setMessage(String(reason));}
     }
@@ -147,8 +153,11 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         if(managed)await managed.save(parsed);
         else if(hub)await hub.save(parsed);
         else {
-          if(owner&&JSON.stringify(parsed.content)!==JSON.stringify(state.content))await owner.saveDrafts(parsed.content);
-          localStorage.setItem(workspaceKey,JSON.stringify(owner?{...parsed,content:[]}:parsed));
+          if(owner&&(JSON.stringify(parsed.content)!==JSON.stringify(state.content)||
+            JSON.stringify(parsed.accounts)!==JSON.stringify(state.accounts))){
+            await owner.saveWorkspace({accounts:parsed.accounts,content:parsed.content});
+          }
+          localStorage.setItem(workspaceKey,JSON.stringify(owner?{...parsed,accounts:[],content:[]}:parsed));
         }
         setState(parsed);
       }
