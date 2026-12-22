@@ -14,10 +14,11 @@ import {draftDate,formattedSchedule,localDateTime,notifySchedule} from './schedu
 import {MaadInbox} from './maad-inbox';
 import {BatchSchedule} from './batch-schedule';
 
-export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox}:{
+export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox,requestedDraft,clearRequestedDraft}:{
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
   mediaScope?:string;memberId?:string;accounts:Account[];canOpen:(id:string)=>boolean;open:(account:Account)=>void;language:string;
   ownerInbox?:boolean;
+  requestedDraft:string|null;clearRequestedDraft:()=>void;
 }){
   const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
   const [queueFilter,setQueueFilter]=useState('all');
@@ -61,6 +62,12 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   },[]);
   const newDraft=()=>{setInitialFiles([]);setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});};
   function openDraft(item:Entry){setInitialFiles([]);setEntry(item);}
+  useEffect(()=>{
+    if(!requestedDraft)return;
+    const item=entries.find(entry=>entry.id===requestedDraft&&entry.kind==='draft');
+    if(item)openDraft(item);
+    clearRequestedDraft();
+  },[requestedDraft,entries,clearRequestedDraft]);
   function duplicateDraft(item:Entry){
     openDraft({
       id:crypto.randomUUID(),kind:'draft',title:item.title,body:item.body,date:'',

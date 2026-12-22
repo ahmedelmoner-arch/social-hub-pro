@@ -33,7 +33,7 @@ export function exportReminder(entry:Entry,t:Text){
   const event=[
     'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Social Hub Pro//Content Studio//EN',
     'BEGIN:VEVENT','UID:'+entry.id+'@socialhub','DTSTAMP:'+stamp(new Date().toISOString()),
-    'DTSTART:'+stamp(entry.scheduledAt),'SUMMARY:'+escape(entry.title),
+    'DTSTART:'+stamp(entry.scheduledAt),'SUMMARY:'+escape(entry.title),'URL:'+draftLink(entry.id),
     'DESCRIPTION:'+escape(t('Open Social Hub Pro to review and publish the scheduled draft.','افتح Social Hub Pro لمراجعة المسودة المجدولة ونشرها.')),
     'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+escape(t('Publishing reminder','تذكير بالنشر')),
     'TRIGGER:'+((entry.remindMinutes??15)===0?'PT0M':'-PT'+(entry.remindMinutes??15)+'M'),
@@ -42,9 +42,23 @@ export function exportReminder(entry:Entry,t:Text){
   downloadBlob(new Blob([event],{type:'text/calendar;charset=utf-8'}),'social-hub-reminder.ics');
 }
 
-export async function notifySchedule(title:string,body:string){
+function draftLink(id:string){
+  const url=new URL('./',location.href);
+  url.searchParams.set('draft',id);
+  return url.href;
+}
+
+export async function notifySchedule(title:string,body:string,draftId?:string){
   if(typeof Notification==='undefined'||Notification.permission!=='granted')return;
   const worker='serviceWorker' in navigator?await navigator.serviceWorker.getRegistration():undefined;
-  if(worker?.active)await worker.showNotification(title,{body,icon:'./icon-192.png'});
-  else new Notification(title,{body});
+  const url=draftId?draftLink(draftId):undefined;
+  if(worker?.active)await worker.showNotification(title,{body,icon:'./icon-192.png',data:{url}});
+  else {
+    const notification=new Notification(title,{body});
+    if(url)notification.onclick=()=>{
+      notification.close();
+      window.focus();
+      window.location.assign(url);
+    };
+  }
 }

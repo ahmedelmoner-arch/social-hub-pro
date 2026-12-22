@@ -24,3 +24,17 @@ self.addEventListener('fetch',event=>{
   }
   event.respondWith(caches.open(cacheName).then(async cache=>await cache.match(request.url,{ignoreVary:true})||fetch(request)));
 });
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const target=event.notification.data?.url;
+  const scope=new URL(self.registration.scope);
+  if(typeof target!=='string')return;
+  const url=new URL(target,scope);
+  if(url.origin!==scope.origin||url.pathname!==scope.pathname)return;
+  event.waitUntil((async()=>{
+    const clients=await self.clients.matchAll({type:'window'});
+    const matching=clients.find(client=>client.url===url.href);
+    if(matching)await matching.focus();
+    else await self.clients.openWindow(url.href);
+  })());
+});

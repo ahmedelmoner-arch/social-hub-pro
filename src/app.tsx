@@ -40,6 +40,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
   const [active,setActive]=useState('');
   const [notices,setNotices]=useState<Notice[]>([]);
   const [unread,setUnread]=useState(0);
+  const [requestedDraft,setRequestedDraft]=useState<string|null>(null);
   const search=useRef<HTMLInputElement>(null);
   const {accounts,settings}=state;
   const t:Text=(en,ar)=>settings.language==='ar'?ar:en;
@@ -79,6 +80,24 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
   },[message]);
   useEffect(()=>{
     if(!ready)return;
+    const url=new URL(window.location.href);
+    const id=url.searchParams.get('draft');
+    if(!id)return;
+    url.searchParams.delete('draft');
+    window.history.replaceState(null,'',url);
+    openNoticeDraft(id);
+  },[ready]);
+  function openNoticeDraft(id:string){
+    if(!state.content.some(item=>item.kind==='draft'&&item.id===id)){
+      setMessage(t('This draft is unavailable in your workspace.','المسودة دي غير متاحة في مساحة عملك.'));
+      return;
+    }
+    setModal(null);
+    setRequestedDraft(id);
+    setPage('content');
+  }
+  useEffect(()=>{
+    if(!ready)return;
     const key='social-hub-reminders-'+(managed?.userId??owner?.userId??'local');
     const seen=new Set<string>();
     function check(){
@@ -97,8 +116,8 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         seen.add(id);
         const title=settings.language==='ar'?'تذكير بالنشر':'Publishing reminder';
         const body=item.title+' · '+formattedSchedule(item,settings.language);
-        due.push({id,account:'Social Hub Pro',title,body,at:now});
-        if(!settings.focus)void notifySchedule(title,body).catch(()=>{});
+        due.push({id,draftId:item.id,account:'Social Hub Pro',title,body,at:now});
+        if(!settings.focus)void notifySchedule(title,body,item.id).catch(()=>{});
       }
       if(!due.length)return;
       try{localStorage.setItem(key,JSON.stringify([...seen].slice(-300)));}catch{/* already shown in this session */}
@@ -227,6 +246,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         </>}
         {page==='browser'&&<Browser {...{accounts,tabs,active,t}} select={setActive} close={closeTab} hidden={Boolean(modal||editor)} suspend={settings.suspend} report={setMessage}/>}
         {page==='content'&&<Content entries={state.content} save={content=>change({...state,content})} report={setMessage}
+          requestedDraft={requestedDraft} clearRequestedDraft={()=>setRequestedDraft(null)}
           mediaScope={managed?.userId??owner?.userId} memberId={managed?.userId??owner?.userId} accounts={accounts} language={settings.language}
           open={open} canOpen={id=>!openable||openable.has(id)} ownerInbox={Boolean(owner)} {...{disabled,t}}/>}
         {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
@@ -246,7 +266,12 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
         }
       }}/>}
     {modal==='notice'&&<Modal title={t('Notifications','الإشعارات')} close={()=>setModal(null)}>
-      {notices.length?notices.map(item=><article className="notice" key={item.id}><strong>{item.title}</strong><p>{item.account} · {item.body}</p><small>{new Date(item.at).toLocaleString(settings.language)}</small></article>):<p>{t('No workspace notifications yet.','لا توجد إشعارات في مساحة العمل بعد.')}</p>}
+      {notices.length?notices.map(item=><article className="notice" key={item.id}>
+        <strong>{item.title}</strong><p>{item.account} · {item.body}</p><small>{new Date(item.at).toLocaleString(settings.language)}</small>
+        {item.draftId&&<button type="button" className="text-button" onClick={()=>openNoticeDraft(item.draftId!)}>
+          {t('Open draft','افتح المسودة')}
+        </button>}
+      </article>):<p>{t('No workspace notifications yet.','لا توجد إشعارات في مساحة العمل بعد.')}</p>}
     </Modal>}
     {modal==='help'&&<Modal title={t('Using Social Hub Pro','استخدام Social Hub Pro')} close={()=>setModal(null)}>
       <p>{hub?t('Each embedded account profile uses its own persistent browser session. Sign in on the platform itself.','يستخدم كل ملف حساب مدمج جلسة متصفح مستقلة ودائمة. سجّل الدخول على المنصة نفسها.'):
