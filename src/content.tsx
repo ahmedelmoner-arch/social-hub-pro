@@ -1,5 +1,5 @@
 import {Fragment,useEffect,useRef,useState} from 'react';
-import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,Pin,Plus,Search,Trash2,Video} from 'lucide-react';
+import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,LayoutGrid,List,Pin,Plus,Search,Trash2,Video} from 'lucide-react';
 import {publicationStatus} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton} from './ui';
@@ -13,6 +13,7 @@ import type {DraftImage,ImageScope} from './draft-images';
 import {draftDate,formattedSchedule,localDateTime,notifySchedule} from './scheduling';
 import {MaadInbox} from './maad-inbox';
 import {BatchSchedule} from './batch-schedule';
+import {StudioGallery,StudioWeek} from './studio-views';
 
 export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox,requestedDraft,clearRequestedDraft}:{
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
@@ -21,6 +22,9 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   requestedDraft:string|null;clearRequestedDraft:()=>void;
 }){
   const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
+  const [gallery,setGallery]=useState(true);
+  const [weekly,setWeekly]=useState(true);
+  const [week,setWeek]=useState(()=>new Date());
   const [queueFilter,setQueueFilter]=useState('all');
   const [accountFilter,setAccountFilter]=useState('');
   const [query,setQuery]=useState('');
@@ -44,7 +48,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     if(queueFilter==='drafts')return !item.scheduledAt&&publicationStatus(item,now)!=='published';
     return publicationStatus(item,now)===queueFilter;
   }).sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned)));
-  const shown=(tab==='calendar'?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
+  const shown=(tab==='calendar'&&!weekly?entries.filter(item=>draftDate(item).startsWith(month)&&draftDate(item))
     .sort((a,b)=>(a.scheduledAt||a.date).localeCompare(b.scheduledAt||b.date)):
     tab==='queue'?visibleQueue:entries).filter(item=>
       matchesAccount(item)&&
@@ -128,41 +132,57 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     return true;
   }
 
-  return <>
-    <div className="heading"><div><h1>{t('Content studio','استوديو المحتوى')}</h1><p>{t('Prepare posts and plan your publishing calendar.','جهّز مسودات بالصور والكابشن، وخطّط لمواعيد النشر.')}</p></div>
-      <button className="primary" disabled={disabled} onClick={newDraft}><Plus size={18}/>{t('New item','عنصر جديد')}</button></div>
+  const view={entries:shown,accounts,now,language,t,open:openDraft,statuses};
+  const canBatch=!disabled&&accounts.some(account=>canOpen(account.id))&&
+    entries.some(item=>item.kind==='draft'&&!item.scheduledAt&&publicationStatus(item,now)!=='published');
+  return <div className="studio-workspace">
+    <div className="heading studio-heading"><h1>{t('Content studio','استوديو المحتوى')}</h1>
+      <div className="studio-heading-actions">
+        <button className="primary" disabled={disabled} onClick={newDraft}><Plus size={18}/>{t('New post','منشور جديد')}</button>
+        <button className="secondary" disabled={!canBatch} onClick={()=>setBatch(true)}><CalendarDays size={17}/>{t('Batch scheduling','جدولة دفعة')}</button>
+      </div>
+    </div>
     <div className="studio-toolbar">
-      <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['queue',Clock3,'Publishing queue','قائمة النشر'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
+      <div className="segmented">{([['entries',LayoutGrid,'Creator library','مكتبة المبدع'],['calendar',CalendarDays,'Calendar','التقويم'],['queue',Clock3,'Publishing queue','قائمة النشر'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
       {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
       {permission==='granted'&&<button className="secondary" onClick={()=>void testNotification()}><Bell size={16}/>{t('Test notification','جرّب إشعار دلوقتي')}</button>}
       {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
-      <button className="secondary" disabled={disabled||!accounts.some(account=>canOpen(account.id))||
-        !entries.some(item=>item.kind==='draft'&&!item.scheduledAt&&publicationStatus(item,now)!=='published')}
-        onClick={()=>setBatch(true)}><CalendarDays size={17}/>{t('Batch scheduling','جدولة دفعة')}</button>
     </div>
-    {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
-      {tab==='queue'&&next&&<button className="studio-next" onClick={()=>openDraft(next)}>
+    {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="studio-results">
+      {next&&<button className="studio-next" onClick={()=>openDraft(next)}>
         <Clock3 size={24}/><span><small>{publicationStatus(next,now)==='due'?t('Due now','موعد مستحق'):t('Next publication','موعد النشر القادم')}</small>
           <strong>{next.title}</strong><small>{formattedSchedule(next,language)} · {countdown(next)}</small></span><ChevronRight size={19}/>
       </button>}
+      <div className="studio-filters">
       <label className="search studio-search"><Search size={17}/><input type="search" aria-label={t('Find a post','ابحث عن منشور')}
         placeholder={t('Search titles or captions','ابحث بالعنوان أو الكابشن')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
-      {accounts.length>0&&<label>{t('Publishing account','حساب النشر')}
-        <select value={accountFilter} onChange={event=>setAccountFilter(event.target.value)}>
+      {accounts.length>0&&<label>
+        <select aria-label={t('Publishing account','حساب النشر')} value={accountFilter} onChange={event=>setAccountFilter(event.target.value)}>
           <option value="">{t('All destinations','كل وجهات النشر')}</option>
           {accounts.map(account=><option key={account.id} value={account.id}>{account.name} · {account.platform}</option>)}
         </select>
       </label>}
+      {tab==='entries'&&<div className="segmented" role="group" aria-label={t('Library view','عرض المكتبة')}>
+        <button type="button" aria-pressed={gallery} aria-label={t('Gallery view','عرض البطاقات')} onClick={()=>setGallery(true)}><LayoutGrid size={18}/></button>
+        <button type="button" aria-pressed={!gallery} aria-label={t('List view','عرض القائمة')} onClick={()=>setGallery(false)}><List size={18}/></button>
+      </div>}
+      {tab==='calendar'&&<div className="segmented" role="group" aria-label={t('Calendar view','عرض التقويم')}>
+        <button type="button" aria-pressed={weekly} onClick={()=>setWeekly(true)}>{t('Week','الأسبوع')}</button>
+        <button type="button" aria-pressed={!weekly} onClick={()=>setWeekly(false)}>{t('Month','الشهر')}</button>
+      </div>}
+      </div>
       {tab==='queue'&&<div className="segmented" aria-label={t('Filter publishing queue','تصفية قائمة النشر')} role="group">
         {([['all',t('All','الكل')],['due',statuses.due],['scheduled',statuses.scheduled],['drafts',t('Drafts without a time','مسودات بدون موعد')],['published',statuses.published]] as const).map(([key,label])=>
           <button key={key} aria-pressed={queueFilter===key} onClick={()=>setQueueFilter(key)}>{label}</button>)}
       </div>}
       {tab==='calendar'&&<>
-        <label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>
+        {!weekly&&<label className="month">{t('Month','الشهر')}<input type="month" value={month} onChange={event=>setMonth(event.target.value)}/></label>}
         <p className="hint"><Bell size={15}/>{t('Reminders appear while the app is running. Export a reminder to your device calendar for alerts when it is closed.','التذكير بيظهر والتطبيق مفتوح. صدّر الموعد لتقويم جهازك عشان يوصلك التنبيه وهو مقفول.')}</p>
       </>}
-      {shown.length?shown.map((item,index)=>{
+      {tab==='calendar'&&weekly?<StudioWeek {...view} anchor={week} changeWeek={setWeek}/>:
+        tab==='entries'&&gallery&&shown.length?<StudioGallery {...view} scope={scope}/>:
+        shown.length?shown.map((item,index)=>{
         const targets=item.targets??[];
         const published=targets.filter(target=>target.published).length;
         const status=publicationStatus(item,now);
@@ -177,7 +197,9 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
           {item.kind==='draft'&&<small className={'publication-state publication-'+status}>{statuses[status]}</small>}
           <ChevronRight size={18}/>
         </button></Fragment>;
-      }):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong></div>}
+      }):<div className="empty"><strong>{t('No content items to show','لا توجد عناصر محتوى لعرضها')}</strong>
+        {!entries.length&&<button type="button" className="secondary" disabled={disabled} onClick={newDraft}><Plus size={16}/>{t('Create your first post','أنشئ أول منشور')}</button>}
+      </div>}
     </section>}
     {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)}
       select={(item,files)=>{setInitialFiles(files);setInbox(false);setEntry(item);}}/>}
@@ -185,7 +207,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       accounts={accounts.filter(account=>canOpen(account.id))} close={()=>setBatch(false)}/>}
     {entry&&<DraftEditor key={entry.id} item={entry} initialFiles={initialFiles} exists={entries.some(item=>item.id===entry.id)} {...{accounts,canOpen,scope,t,disabled,open,report}}
       save={saveDraft} remove={()=>removeDraft(entry)} duplicate={()=>duplicateDraft(entry)} close={()=>setEntry(null)}/>}
-  </>;
+  </div>;
 }
 
 
