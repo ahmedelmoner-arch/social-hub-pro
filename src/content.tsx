@@ -12,6 +12,7 @@ import {deleteDraftImages,uploadDraftImage} from './draft-images';
 import type {DraftImage,ImageScope} from './draft-images';
 import {draftDate,formattedSchedule,localDateTime} from './scheduling';
 import {MaadInbox} from './maad-inbox';
+import {BatchSchedule} from './batch-schedule';
 
 export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox}:{
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
@@ -24,6 +25,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   const [now,setNow]=useState(Date.now);
   const [entry,setEntry]=useState<Entry|null>(null);
   const [inbox,setInbox]=useState(false);
+  const [batch,setBatch]=useState(false);
   const [initialFiles,setInitialFiles]=useState<QueuedImage[]>([]);
   const [month,setMonth]=useState(localDateTime(new Date()).date.slice(0,7));
   const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
@@ -109,6 +111,9 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
       {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
       {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
+      <button className="secondary" disabled={disabled||!accounts.some(account=>canOpen(account.id))||
+        !entries.some(item=>item.kind==='draft'&&!item.scheduledAt&&publicationStatus(item,now)!=='published')}
+        onClick={()=>setBatch(true)}><CalendarDays size={17}/>{t('Batch scheduling','جدولة دفعة')}</button>
     </div>
     {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="content-list">
       {tab==='queue'&&next&&<button className="studio-next" onClick={()=>openDraft(next)}>
@@ -144,6 +149,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     </section>}
     {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)}
       select={(item,files)=>{setInitialFiles(files);setInbox(false);setEntry(item);}}/>}
+    {batch&&<BatchSchedule {...{entries,save,disabled,t,language}} accounts={accounts.filter(account=>canOpen(account.id))} close={()=>setBatch(false)}/>}
     {entry&&<DraftEditor key={entry.id} item={entry} initialFiles={initialFiles} exists={entries.some(item=>item.id===entry.id)} {...{accounts,canOpen,scope,t,disabled,open,report}}
       save={saveDraft} remove={()=>removeDraft(entry)} close={()=>setEntry(null)}/>}
   </>;
