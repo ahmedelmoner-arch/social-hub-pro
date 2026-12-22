@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
-import {cloud,checked} from './cloud';
+import {authStorage,cloud,checked} from './cloud';
 
 type Enrollment={id:string;qr:string;secret:string};
 const hex=(bytes:Uint8Array)=>Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -71,9 +71,13 @@ export function OwnerSecurity(){
 export function OwnerChallenge({verified,signOut}:{verified:()=>void;signOut:()=>void}){
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  useEffect(()=>{
+    authStorage.beginTemporary();
+  },[]);
   async function challenge(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(busy)return;
-    const code=String(new FormData(event.currentTarget).get('code'));
+    const form=new FormData(event.currentTarget);
+    const code=String(form.get('code'));
     setBusy(true);setError('');
     try{
       const factors=await cloud.auth.mfa.listFactors();
@@ -81,6 +85,7 @@ export function OwnerChallenge({verified,signOut}:{verified:()=>void;signOut:()=
       if(!factor)throw new Error('تعذّر تحميل وسيلة التحقق.');
       const result=await cloud.auth.mfa.challengeAndVerify({factorId:factor.id,code});
       if(result.error)throw new Error('رمز التحقق غير صحيح أو انتهت صلاحيته.');
+      if(form.has('remember'))authStorage.remember();
       verified();
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setBusy(false);}
@@ -88,6 +93,7 @@ export function OwnerChallenge({verified,signOut}:{verified:()=>void;signOut:()=
   return <section className="settings-card auth-card"><h2>التحقق بخطوتين للأدمن</h2>
     <form className="form" onSubmit={challenge}>
       <label>رمز تطبيق Authenticator<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required dir="ltr"/></label>
+      <label className="check"><input type="checkbox" name="remember" disabled={busy}/>احفظ تسجيل الدخول على الجهاز ده</label>
       {error&&<p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>تأكيد الدخول</button>
       <button type="button" className="secondary" onClick={signOut}>خروج</button>

@@ -1,9 +1,13 @@
 import {createClient} from '@supabase/supabase-js';
 import type {State} from './types';
+import {createAuthSessionStorage} from '../shared/auth-session.mjs';
 
+const authKey='sb-lpvcmqagvoakigszdnvg-auth-token';
+export const authStorage=createAuthSessionStorage(localStorage,sessionStorage,authKey);
 export const cloud=createClient(
   'https://lpvcmqagvoakigszdnvg.supabase.co',
-  'sb_publishable_-1xuQUqOAt6RTQYTj_8skw_HdM-Q6KV'
+  'sb_publishable_-1xuQUqOAt6RTQYTj_8skw_HdM-Q6KV',
+  {auth:{storage:authStorage,storageKey:authKey}}
 );
 export type Plan={id:string;name:string;account_limit:number;platforms:string[];price:number|null;currency:string|null;days:number;available:boolean;localai_enabled:boolean};
 export type Member={user_id:string;username:string;plan_id:string;expires_at:string|null;enabled:boolean};

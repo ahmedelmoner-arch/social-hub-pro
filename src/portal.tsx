@@ -4,7 +4,7 @@ import type {Session} from '@supabase/supabase-js';
 import {ArrowDown,Eye,EyeOff,Network,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} from 'lucide-react';
 import {App} from './app';
 import {Admin} from './admin';
-import {cloud,checked} from './cloud';
+import {authStorage,cloud,checked} from './cloud';
 import type {Member,OwnerData,Payment,Plan,Upgrade} from './cloud';
 import {accountSchema,contentSchema,mergeLegacyAccounts,stateSchema} from '../shared/model.mjs';
 import {readDraftImage,uploadDraftImage} from './draft-images';
@@ -35,7 +35,8 @@ export function Portal(){
   const [problem,setProblem]=useState('');
   useEffect(()=>{
     const {data:{subscription}}=cloud.auth.onAuthStateChange((_event,next)=>{
-      setSession(next);setLoaded(true);
+      if(authStorage.observes(next))setSession(next);
+      setLoaded(true);
     });
     return ()=>subscription.unsubscribe();
   },[]);
@@ -43,7 +44,7 @@ export function Portal(){
     if(!session){document.documentElement.lang='ar';document.documentElement.dir='rtl';}
   },[session]);
   if(!loaded)return <Frame><p>جارٍ تجهيز تسجيل الدخول…</p></Frame>;
-  if(session)return <SignedIn key={session.user.id} userId={session.user.id} signOut={()=>void cloud.auth.signOut().then(({error})=>{if(error)setProblem(error.message);})} signOutError={problem}/>;
+  if(session)return <SignedIn key={session.user.id} userId={session.user.id} signOut={()=>void cloud.auth.signOut({scope:'local'}).then(({error})=>{if(error)setProblem(error.message);})} signOutError={problem}/>;
   return <Frame loginLink={!setupCode&&!suggestedUsername}><Login/></Frame>;
 }
 function Login(){
