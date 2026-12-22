@@ -27,10 +27,12 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
   const [time,setTime]=useState(initialSlot.time);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [shareFiles,setShareFiles]=useState<File[]|null>(null);
   const images=entry.images??[];
   const targets=entry.targets??[];
 
   function attach(selected:File[]){
+    setShareFiles(null);
     const hasVideo=images.some(image=>image.mime?.startsWith('video/'));
     if(selected.some(file=>file.type.startsWith('video/'))||hasVideo){
       const video=selected[0];
@@ -55,8 +57,38 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
       valid.length>room?t('A draft holds up to 12 images.','الحد الأقصى ١٢ صورة للمسودة.'):'');
   }
   function detach(id:string){
+    setShareFiles(null);
     setFiles(current=>current.filter(item=>item.image.id!==id));
     setEntry(current=>({...current,images:(current.images??[]).filter(image=>image.id!==id)}));
+  }
+  async function prepareShare(){
+    setBusy(true);
+    setError('');
+    try{
+      const attachments=await Promise.all(images.map(async image=>{
+        const local=files.find(file=>file.image.id===image.id)?.file;
+        if(local)return local;
+        const blob=await readDraftImage(image,scope);
+        if(!blob)throw new Error(t('An attachment could not be opened.','تعذّر فتح أحد المرفقات.'));
+        return new File([blob],image.name,{type:blob.type||image.mime});
+      }));
+      if(!navigator.canShare?.({files:attachments})){
+        setError(t('File sharing is unavailable here. Download the attachments from their previews.','مشاركة الملفات غير متاحة هنا. نزّل المرفقات من المعاينة.'));
+        return;
+      }
+      setShareFiles(attachments);
+    }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+    finally{setBusy(false);}
+  }
+  async function shareDraft(){
+    setError('');
+    try{
+      await navigator.share({title:entry.title,text:entry.body,files:shareFiles??undefined});
+    }catch(reason){
+      if(!(reason instanceof DOMException&&reason.name==='AbortError')){
+        setError(t('Sharing failed. Try sharing the caption and attachments separately.','المشاركة ما تمتش. جرّب مشاركة الكابشن والمرفقات بشكل منفصل.'));
+      }
+    }
   }
   function changeTarget(id:string,change:Partial<Target>|null){
     setEntry(current=>{
@@ -210,6 +242,10 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
         {exists&&item.kind==='draft'&&<button type="button" className="secondary" disabled={busy||disabled} onClick={duplicate}>
           {t('Duplicate saved draft','اعمل نسخة من المسودة المحفوظة')}</button>}
         <button type="button" className="secondary" onClick={()=>void navigator.clipboard.writeText(entry.body).then(()=>report(t('Copied','تم النسخ'))).catch(reason=>setError(String(reason)))}>{entry.kind==='draft'?t('Copy caption','نسخ الكابشن'):t('Copy content','نسخ المحتوى')}</button>
+        {entry.kind==='draft'&&typeof navigator.share==='function'&&<button type="button" className="secondary" disabled={busy}
+          onClick={()=>void (images.length&&!shareFiles?prepareShare():shareDraft())}>
+          {images.length&&!shareFiles?t('Prepare attachments for sharing','جهّز المرفقات للمشاركة'):t('Share post','شارك المنشور')}
+        </button>}
         {entry.kind==='draft'&&date&&time&&<button type="button" className="secondary" onClick={()=>{const parsed=parse();if(parsed)exportReminder(parsed,t);}}><CalendarPlus size={16}/>{t('Export reminder','صدّر التذكير')}</button>}
         <button className="primary" disabled={busy||disabled}>{busy?t('Saving…','جارٍ الحفظ…'):t('Save','حفظ')}</button>
       </div>

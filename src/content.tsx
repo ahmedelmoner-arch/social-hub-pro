@@ -10,7 +10,7 @@ import {DraftEditor,kinds} from './draft-editor';
 import type {QueuedImage} from './draft-editor';
 import {deleteDraftImages,uploadDraftImage} from './draft-images';
 import type {DraftImage,ImageScope} from './draft-images';
-import {draftDate,formattedSchedule,localDateTime} from './scheduling';
+import {draftDate,formattedSchedule,localDateTime,notifySchedule} from './scheduling';
 import {MaadInbox} from './maad-inbox';
 import {BatchSchedule} from './batch-schedule';
 
@@ -88,6 +88,12 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     try{setPermission(await Notification.requestPermission());}
     catch{report(t('Browser notifications are unavailable here.','تنبيهات المتصفح غير متاحة هنا.'));}
   }
+  async function testNotification(){
+    try{
+      await notifySchedule(t('Publishing reminder test','تجربة تذكير النشر'),
+        t('Your device can show Social Hub reminders.','جهازك يقدر يعرض تذكيرات Social Hub.'));
+    }catch{report(t('The device could not show the notification.','الجهاز ما قدرش يعرض الإشعار.'));}
+  }
   async function discardUnused(images:DraftImage[],next:Entry[]){
     const active=new Set(next.flatMap(item=>item.images??[]).map(image=>image.id));
     try{await deleteDraftImages(images.filter(image=>!active.has(image.id)),scope);}
@@ -122,6 +128,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       <div className="segmented">{([['entries',FileText,'Library','المكتبة'],['queue',Clock3,'Publishing queue','قائمة النشر'],['calendar',CalendarDays,'Calendar','التقويم'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
       {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
+      {permission==='granted'&&<button className="secondary" onClick={()=>void testNotification()}><Bell size={16}/>{t('Test notification','جرّب إشعار دلوقتي')}</button>}
       {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
       <button className="secondary" disabled={disabled||!accounts.some(account=>canOpen(account.id))||
         !entries.some(item=>item.kind==='draft'&&!item.scheduledAt&&publicationStatus(item,now)!=='published')}
