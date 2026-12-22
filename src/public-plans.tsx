@@ -53,6 +53,7 @@ export function PublicPlans(){
       <ul className="pricing-features">
         <li><Check size={17}/>{plan.account_limit} ملف حساب</li>
         <li><LayoutGrid size={17}/><span>{plan.platforms.join('، ')||'المنصات تُحدد من الإدارة'}</span></li>
+        {plan.localai_enabled&&<li><Check size={17}/>LocalAI</li>}
       </ul>
       <button className="primary" onClick={()=>{setChoice(plan.id);setStatus('');setFormError('');}}>اطلب اشتراك<ArrowUpLeft size={16}/></button>
     </article>)}</div>

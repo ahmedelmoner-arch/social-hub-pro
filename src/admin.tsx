@@ -103,6 +103,7 @@ export function Admin(){
     const values=new FormData(form);
     const free=plan.id==='free';
     const available=free||values.has('available');
+    const localaiEnabled=!free&&values.has('localai');
     const pricing=planPricing({free,available,price:String(values.get('price')??''),currency:String(values.get('currency')??'')});
     if(pricing.error){
       setStatus('');
@@ -110,12 +111,16 @@ export function Admin(){
       (form.elements.namedItem(pricing.error) as HTMLInputElement|null)?.focus();
       return;
     }
+    if(localaiEnabled&&!(Number(pricing.price)>0)){
+      setPlanError({id:plan.id,field:'price',message:'إتاحة LocalAI تتطلب سعرًا أكبر من صفر.'});
+      return;
+    }
     setPlanError(null);
     void mutate(async()=>{
       const result=await cloud.from('hub_plans').update({
         name:String(values.get('name')).trim(),account_limit:Number(values.get('limit')),
         platforms:values.getAll('platform').map(String),days:Number(values.get('days')),
-        price:pricing.price,currency:pricing.currency,available
+        price:pricing.price,currency:pricing.currency,available,localai_enabled:localaiEnabled
       }).eq('id',plan.id).select('id').single();
       if(result.error?.code==='23514'&&result.error.message.includes('"hub_plans_check"')){
         throw new Error('حفظ الخطة للشراء يتطلب السعر ورمز العملة. راجع الحقلين وحاول تاني.');
@@ -224,6 +229,7 @@ export function Admin(){
               aria-invalid={planError?.id===plan.id&&planError.field==='currency'}/></label></div>
           <label>مدة الاشتراك بالأيام<input name="days" type="number" required min={1} max={3650} defaultValue={plan.days}/></label>
           <label className="check"><input name="available" type="checkbox" defaultChecked={plan.available}/>إتاحة الخطة للشراء</label>
+          <label className="check"><input name="localai" type="checkbox" defaultChecked={plan.localai_enabled}/>إتاحة LocalAI للمشتركين في الخطة</label>
           <p className="hint">لإتاحة الخطة، أدخل السعر ورمز العملة. لو لسه بتجهّزها، احفظها من غير تفعيل الإتاحة.</p>
         </>}
         {planError?.id===plan.id&&<p className="error" role="alert">{planError.message}</p>}

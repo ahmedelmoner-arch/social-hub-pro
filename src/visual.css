@@ -203,6 +203,13 @@ dialog.draft-dialog {width:min(710px,calc(100% - 24px))}
 .draft-image video {display:block;width:100%;min-height:108px;max-height:280px;background:#151225}
 .studio-search {width:min(360px,100%)}
 .studio-search input {width:100%}
+.localai-panel {width:100%;max-width:none;display:grid;gap:14px}
+.localai-panel .form {max-width:720px}
+.localai-panel .form .primary,.localai-panel>.secondary {justify-self:start}
+.localai-result {display:grid;gap:10px;max-width:720px}
+.localai-result :is(img,video,audio,textarea) {display:block;max-width:100%}
+.localai-result :is(img,video) {max-height:440px;border-radius:12px}
+.localai-result textarea {width:100%;resize:vertical}
 .studio-workspace,.studio-results {display:grid;gap:20px;min-width:0}
 .studio-heading {margin-bottom:0}
 .studio-heading-actions,.studio-filters,.studio-week-toolbar {display:flex;align-items:center;gap:10px;flex-wrap:wrap}

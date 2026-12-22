@@ -2,6 +2,14 @@
 
 Designed by **Ahmed Mounir**.
 
+## LocalAI
+
+The Content Studio shows LocalAI to the owner and to subscribers on active paid plans with LocalAI enabled in Administration. The Edge Function checks the subscription and allows 12 generation attempts per subscriber and 30 per owner each UTC day.
+
+Set LOCALAI_URL to the HTTPS origin of a protected LocalAI server and LOCALAI_API_KEY to a dedicated server-side credential in Supabase Edge Function secrets. Set LOCALAI_MODELS to a JSON object mapping tools to installed model names. Supported keys are text, vision, image, edit, speech, transcribe, music, and video. Set LOCALAI_VOICE if the speech model requires a specific voice. The studio lists the tools with configured model names.
+
+The video adapter requests a short vertical MP4. Generation must complete within the gateway request timeout. Longer jobs require a persistent queue and a worker on the inference host. Generated photos and videos can be added to a draft. Audio can be previewed and downloaded in the studio.
+
 Social Hub Pro is a local-first account organizer for Windows and a responsive installable web app for desktop and mobile browsers.
 
 ## Hosted subscriptions

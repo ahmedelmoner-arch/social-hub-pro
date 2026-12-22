@@ -1,5 +1,5 @@
 import {Fragment,useEffect,useRef,useState} from 'react';
-import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,LayoutGrid,List,Pin,Plus,Search,Trash2,Video} from 'lucide-react';
+import {ArrowDownToLine,Bell,CalendarDays,ChevronRight,Clock3,FileText,Image,LayoutGrid,List,Pin,Plus,Search,Sparkles,Trash2,Video} from 'lucide-react';
 import {publicationStatus} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton} from './ui';
@@ -8,22 +8,24 @@ import {addMedia,readMedia,removeMedia} from './media';
 import type {Media} from './media';
 import {DraftEditor,kinds} from './draft-editor';
 import type {QueuedImage} from './draft-editor';
-import {deleteDraftImages,uploadDraftImage} from './draft-images';
+import {deleteDraftImages,imageAccepted,uploadDraftImage,videoAccepted} from './draft-images';
 import type {DraftImage,ImageScope} from './draft-images';
 import {draftDate,formattedSchedule,localDateTime,notifySchedule} from './scheduling';
 import {MaadInbox} from './maad-inbox';
 import type {PreparedMaadDraft} from './maad-inbox';
 import {BatchSchedule} from './batch-schedule';
 import {StudioGallery,StudioWeek} from './studio-views';
+import {LocalAI} from './localai';
 
-export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox,requestedDraft,clearRequestedDraft,previewCovers}:{
+export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox,requestedDraft,clearRequestedDraft,previewCovers,canUseLocalAI}:{
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
   mediaScope?:string;memberId?:string;accounts:Account[];canOpen:(id:string)=>boolean;open:(account:Account)=>void;language:string;
   ownerInbox?:boolean;
   requestedDraft:string|null;clearRequestedDraft:()=>void;
   previewCovers?:Record<string,string>;
+  canUseLocalAI?:boolean;
 }){
-  const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
+  const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'|'localai'>('entries');
   const [gallery,setGallery]=useState(true);
   const [weekly,setWeekly]=useState(true);
   const [week,setWeek]=useState(()=>new Date());
@@ -69,6 +71,16 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   },[]);
   const newDraft=()=>{setInitialFiles([]);setEntry({id:crypto.randomUUID(),kind:'draft',title:'',body:'',date:''});};
   function openDraft(item:Entry){setInitialFiles([]);setEntry(item);}
+  function localaiDraft(text:string,file?:File){
+    if(file&&!imageAccepted(file)&&!videoAccepted(file)){
+      report(t('The generated file exceeds the draft limits. You can still download it.','الملف الناتج أكبر من حد المسودة. تقدر تنزّله.'));
+      return;
+    }
+    const image=file?{id:crypto.randomUUID(),name:file.name,mime:file.type as DraftImage['mime']}:undefined;
+    const title=text.split(/\r?\n/).find(line=>line.trim())?.trim().slice(0,100)||'LocalAI';
+    setInitialFiles(file&&image?[{file,image}]:[]);
+    setEntry({id:crypto.randomUUID(),kind:'draft',title,body:text,date:'',images:image?[image]:[]});
+  }
   useEffect(()=>{
     if(!requestedDraft)return;
     const item=entries.find(entry=>entry.id===requestedDraft&&entry.kind==='draft');
@@ -162,12 +174,15 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     </div>
     <div className="studio-toolbar">
       <div className="segmented">{([['entries',LayoutGrid,'Creator library','مكتبة المبدع'],['calendar',CalendarDays,'Calendar','التقويم'],['queue',Clock3,'Publishing queue','قائمة النشر'],['media',Image,'Media','الوسائط']] as const).filter(([key])=>!preview||key!=='media').map(([key,Icon,en,ar])=>
-        <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
+        <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}
+        {canUseLocalAI&&<button aria-pressed={tab==='localai'} onClick={()=>setTab('localai')}><Sparkles size={17}/>LocalAI</button>}
+      </div>
       {!preview&&permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
       {!preview&&permission==='granted'&&<button className="secondary" onClick={()=>void testNotification()}><Bell size={16}/>{t('Test notification','جرّب إشعار دلوقتي')}</button>}
       {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
     </div>
-    {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="studio-results">
+    {tab==='localai'&&canUseLocalAI?<LocalAI t={t} onDraft={localaiDraft} disabled={disabled}/>:
+      tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="studio-results">
       {next&&<button className="studio-next" onClick={()=>openDraft(next)}>
         <Clock3 size={24}/><span><small>{publicationStatus(next,now)==='due'?t('Due now','موعد مستحق'):t('Next publication','موعد النشر القادم')}</small>
           <strong>{next.title}</strong><small>{formattedSchedule(next,language)} · {countdown(next)}</small></span><ChevronRight size={19}/>
