@@ -12,6 +12,7 @@ import {deleteDraftImages,uploadDraftImage} from './draft-images';
 import type {DraftImage,ImageScope} from './draft-images';
 import {draftDate,formattedSchedule,localDateTime,notifySchedule} from './scheduling';
 import {MaadInbox} from './maad-inbox';
+import type {PreparedMaadDraft} from './maad-inbox';
 import {BatchSchedule} from './batch-schedule';
 import {StudioGallery,StudioWeek} from './studio-views';
 
@@ -112,18 +113,33 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
     try{await deleteDraftImages(images.filter(image=>!active.has(image.id)),scope);}
     catch{report(t('The draft was saved. Some unused image files could not be removed.','تم حفظ المسودة. تعذّر حذف بعض ملفات الصور غير المستخدمة.'));}
   }
-  async function saveDraft(nextEntry:Entry,pending:QueuedImage[]){
-    const previous=entries.find(item=>item.id===nextEntry.id);
-    const next=previous?entries.map(item=>item.id===nextEntry.id?nextEntry:item):[...entries,nextEntry];
+  async function stageFiles(pending:QueuedImage[]){
     for(const item of pending){
       if(staged.current.has(item.image.id))continue;
       await uploadDraftImage(item.image,item.file,scope);
       staged.current.set(item.image.id,item.image);
     }
+  }
+  async function saveDraft(nextEntry:Entry,pending:QueuedImage[]){
+    const previous=entries.find(item=>item.id===nextEntry.id);
+    const next=previous?entries.map(item=>item.id===nextEntry.id?nextEntry:item):[...entries,nextEntry];
+    await stageFiles(pending);
     // A failed response can reach the browser after the server has committed.
     // Keep newly uploaded files available for retry until a save is confirmed.
     if(!await save(next))return false;
     await discardUnused([...(previous?.images??[]),...staged.current.values()],next);
+    staged.current.clear();
+    return true;
+  }
+  async function importMaadDrafts(drafts:AsyncIterable<PreparedMaadDraft>){
+    const next=[...entries];
+    for await(const {entry,files} of drafts){
+      await stageFiles(files);
+      next.push(entry);
+    }
+    if(next.length===entries.length)return true;
+    if(!await save(next))return false;
+    await discardUnused([...staged.current.values()],next);
     staged.current.clear();
     return true;
   }
@@ -203,7 +219,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
         {!entries.length&&<button type="button" className="secondary" disabled={disabled} onClick={newDraft}><Plus size={16}/>{t('Create your first post','أنشئ أول منشور')}</button>}
       </div>}
     </section>}
-    {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)}
+    {inbox&&<MaadInbox t={t} existing={new Set(entries.map(item=>item.id))} close={()=>setInbox(false)} importAll={importMaadDrafts}
       select={(item,files)=>{setInitialFiles(files);setInbox(false);setEntry(item);}}/>}
     {batch&&<BatchSchedule {...{entries,save,disabled,t,language,approvedTimes}} rememberTimes={setApprovedTimes}
       accounts={accounts.filter(account=>canOpen(account.id))} close={()=>setBatch(false)}/>}

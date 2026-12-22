@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {z} from 'zod';
 import {cloud} from './cloud';
@@ -16,6 +16,7 @@ const source=z.object({
   media:z.array(z.object({id:z.string().regex(/^[0-9a-f]{64}$/),mime:z.string(),size:z.number().int().positive()})).max(12)
 });
 type Draft=z.infer<typeof source>;
+export type PreparedMaadDraft={entry:Entry;files:QueuedImage[]};
 const MAX_IMAGE_BYTES=8*1024*1024;
 const pairLink='https://maad-alnashr-inbox.clorox-sales.workers.dev/pair';
 
@@ -25,8 +26,9 @@ function supported(draft:Draft){
   return draft.media.length<=maxDraftImages&&draft.media.every(file=>draftImageTypes.includes(file.mime)&&file.size<=MAX_IMAGE_BYTES);
 }
 
-export function MaadInbox({t,existing,close,select}:{
+export function MaadInbox({t,existing,close,select,importAll}:{
   t:Text;existing:ReadonlySet<string>;close:()=>void;select:(entry:Entry,files:QueuedImage[])=>void;
+  importAll:(drafts:AsyncIterable<PreparedMaadDraft>)=>Promise<boolean>;
 }){
   const [key,setKey]=useState('');
   const [drafts,setDrafts]=useState<Draft[]>([]);
@@ -34,13 +36,10 @@ export function MaadInbox({t,existing,close,select}:{
   const [more,setMore]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [progress,setProgress]=useState('');
+  const importIds=useRef(new Map<string,string>());
 
-  async function list(event:FormEvent<HTMLFormElement>,append=false){
-    event.preventDefault();
-    if(busy)return;
-    setBusy(true);setError('');
-    try{
-      const after=append?(drafts.at(-1)?.seq??0):0;
+  async function readPage(after:number){
       const result=await cloud.functions.invoke('maad-inbox',{body:{key:key.trim(),action:'list',after}});
       if(result.error){
         const response=result.error.context;
@@ -49,16 +48,25 @@ export function MaadInbox({t,existing,close,select}:{
         throw new Error(t('Could not read the inbox. Try again.','تعذّر قراءة صندوق الوارد. جرّب تاني.'));
       }
       const next=source.array().max(20).parse(result.data.items);
+      if(next.some((draft,index)=>draft.seq<=(index?next[index-1].seq:after))){
+        throw new Error(t('The inbox returned an invalid page.','صندوق الوارد رجّع صفحة بترتيب غير صالح.'));
+      }
+      return next;
+  }
+
+  async function list(event:FormEvent<HTMLFormElement>,append=false){
+    event.preventDefault();
+    if(busy)return;
+    setBusy(true);setError('');setProgress('');
+    try{
+      const next=await readPage(append?(drafts.at(-1)?.seq??0):0);
       setDrafts(current=>append?[...current,...next]:next);
       setMore(next.length===20);setLoaded(true);
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setBusy(false);}
   }
 
-  async function importDraft(draft:Draft){
-    if(busy||!supported(draft)||existing.has(draft.id))return;
-    setBusy(true);setError('');
-    try{
+  async function prepare(draft:Draft,reusableIds=false):Promise<PreparedMaadDraft>{
       const files:QueuedImage[]=[];
       for(const media of draft.media){
         const result=await cloud.functions.invoke<Blob>('maad-inbox',{body:{key:key.trim(),action:'media',mediaId:media.id}});
@@ -67,16 +75,61 @@ export function MaadInbox({t,existing,close,select}:{
         }
         const extension=media.mime.split('/')[1].replace('jpeg','jpg').replace('quicktime','mov');
         const name='maad-media-'+(files.length+1)+'.'+extension;
-        files.push({image:{id:crypto.randomUUID(),name,mime:media.mime as DraftImage['mime']},file:new File([result.data],name,{type:media.mime})});
+        const mediaKey=draft.id+':'+files.length+':'+media.id;
+        const id=reusableIds?importIds.current.get(mediaKey)??crypto.randomUUID():crypto.randomUUID();
+        if(reusableIds)importIds.current.set(mediaKey,id);
+        files.push({image:{id,name,mime:media.mime as DraftImage['mime']},file:new File([result.data],name,{type:media.mime})});
       }
       const title=draft.caption.split(/\r?\n/).find(line=>line.trim())?.trim().slice(0,100)||t('Imported draft','مسودة مستوردة');
-      select({id:draft.id,kind:'draft',title,body:draft.caption,date:'',reviewStatus:'pending',
-        suggestedAt:draft.suggested_at?new Date(draft.suggested_at).toISOString():undefined,images:files.map(item=>item.image)},files);
+      return {entry:{id:draft.id,kind:'draft',title,body:draft.caption,date:'',reviewStatus:'pending',
+        suggestedAt:draft.suggested_at?new Date(draft.suggested_at).toISOString():undefined,images:files.map(item=>item.image)},files};
+  }
+
+  async function importDraft(draft:Draft){
+    if(busy||!supported(draft)||existing.has(draft.id))return;
+    setBusy(true);setError('');
+    try{
+      const {entry,files}=await prepare(draft);
+      select(entry,files);
     }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{setBusy(false);}
   }
 
+  async function importInbox(){
+    if(busy||key.trim().length<32)return;
+    setBusy(true);setError('');setProgress(t('Reading all inbox pages…','جارٍ قراءة كل صفحات الصندوق…'));
+    let imported=0,duplicates=0,unsupported=0;
+    const seen=new Set(existing);
+    async function* collect(){
+      let after=0;
+      for(;;){
+        const page=await readPage(after);
+        for(const draft of page){
+          if(seen.has(draft.id)){duplicates++;continue;}
+          seen.add(draft.id);
+          if(!supported(draft)){unsupported++;continue;}
+          setProgress(t('Preparing draft '+(imported+1),'جارٍ تجهيز المسودة رقم '+(imported+1)));
+          yield await prepare(draft,true);
+          imported++;
+        }
+        if(page.length<20)return;
+        after=page[page.length-1].seq;
+      }
+    }
+    try{
+      if(!await importAll(collect()))throw new Error(t('Could not save the import. Retry to continue.','تعذّر حفظ الدفعة. جرّب الاستيراد مرة تانية.'));
+      importIds.current.clear();
+      setProgress(t('Imported '+imported+' · Already present '+duplicates+' · Unsupported '+unsupported,
+        'تم استيراد '+imported+' · موجودة بالفعل '+duplicates+' · تجاوزت الحدود '+unsupported));
+    }catch(reason){
+      setProgress('');
+      setError(reason instanceof Error?reason.message:String(reason));
+    }finally{setBusy(false);}
+  }
+
   return <Modal title={t('Maad Alnashr inbox','صندوق وارد معاد النشر')} close={()=>!busy&&close()} className="draft-dialog">
+    <p className="hint">{t('Imports from the linked inbox. Suggested times stay pending review.',
+      'الاستيراد من صندوق الوارد المرتبط. المواعيد بتتحفظ كمواعيد مقترحة لحد المراجعة.')}</p>
     <form className="form" onSubmit={list}>
       <label>{t('Inbox read key','مفتاح قراءة صندوق الوارد')}<input type="password" dir="ltr" required minLength={32}
         maxLength={160} autoComplete="off" value={key} disabled={busy} onChange={event=>{
@@ -85,9 +138,13 @@ export function MaadInbox({t,existing,close,select}:{
       <div className="dialog-actions">
         <a className="secondary" href={pairLink} target="_blank" rel="noopener noreferrer">{t('Open pairing page','افتح صفحة الربط')}</a>
         <button className="primary" disabled={busy}>{t('Read inbox','اقرأ الصندوق')}</button>
+        <button type="button" className="secondary" disabled={busy||key.trim().length<32} onClick={()=>void importInbox()}>
+          {t('Import the entire inbox','استورد كل مسودات الصندوق')}
+        </button>
       </div>
     </form>
     {error&&<p className="error" role="alert">{error}</p>}
+    {progress&&<p role="status">{progress}</p>}
     {loaded&&!drafts.length&&<p>{t('No drafts in this inbox yet.','صندوق الوارد فاضي حاليًا.')}</p>}
     {drafts.map(draft=><section className="notice" key={draft.id}>
       <strong>{draft.caption.slice(0,160)||t('Draft without caption','مسودة من غير كابشن')}</strong>
