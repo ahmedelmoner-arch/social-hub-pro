@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Bell,ChevronRight,CircleHelp,FileText,Globe2,House,Layers3,Moon,PanelLeftClose,PanelLeftOpen,Plus,Search,Settings2,ShieldCheck,Star,Sun,X} from 'lucide-react';
-import {externalOnly,initialState,platforms,stateSchema} from '../shared/model.mjs';
+import {accountDestination,initialState,platforms,prefersSystemBrowser,stateSchema} from '../shared/model.mjs';
 import type {Account,Notice,State} from './types';
 import {IconButton,Modal} from './ui';
 import type {Text} from './ui';
@@ -186,8 +186,13 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
       setMessage(t('This account is outside your current plan.','الحساب خارج حدود خطتك الحالية.'));
       return;
     }
-    if(!hub){window.open(item.url,'_blank','noopener,noreferrer');return;}
-    if(externalOnly(item.url)){void hub.action(item.id,'external').catch(reason=>setMessage(String(reason)));return;}
+    const target=accountDestination(item);
+    if(!target){
+      setMessage(t('Open Edit account and correct the destination before signing in.','افتح تعديل الحساب وصحّح الرابط قبل تسجيل الدخول.'));
+      return;
+    }
+    if(!hub){window.open(target.href,'_blank','noopener,noreferrer');return;}
+    if(prefersSystemBrowser(item)){void hub.action(item.id,'external').catch(reason=>setMessage(String(reason)));return;}
     setTabs(ids=>ids.includes(item.id)?ids:[...ids,item.id]);
     setActive(item.id);
     go('browser');

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {ArrowDownToLine,CalendarPlus,ExternalLink,ImagePlus,Trash2,X} from 'lucide-react';
-import {contentSchema} from '../shared/model.mjs';
+import {accountDestination,contentSchema} from '../shared/model.mjs';
 import {needsScheduleApproval,quickPublicationTime} from '../shared/publication.mjs';
 import type {Account,Entry} from './types';
 import {IconButton,Modal} from './ui';
@@ -179,9 +179,9 @@ export function DraftEditor({item,initialFiles,exists,accounts,canOpen,scope,t,d
                   {target.mode==='automatic-requested'&&<small>{t('Waiting for an official integration. You can still publish manually.','بانتظار ربط رسمي. تقدر تنشر يدويًا.')}</small>}
                   {!available&&<small>{t('Outside your current plan.','خارج حدود خطتك الحالية.')}</small>}
                   <label className="check"><input type="checkbox" checked={target.published} disabled={busy} onChange={event=>changeTarget(account.id,{published:event.target.checked})}/>{t('Mark as published','اتنشر بالفعل')}</label>
-                  {available&&(window.hub
+                  {available&&accountDestination(account)&&(window.hub
                     ? <button className="text-button" type="button" disabled={busy||disabled} onClick={()=>void persist(account)}><ExternalLink size={16}/>{t('Save and open platform','احفظ وافتح المنصة')}</button>
-                    : <a className="text-button" href={account.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/>{t('Open platform','افتح المنصة')}</a>)}
+                    : <button className="text-button" type="button" onClick={()=>open(account)}><ExternalLink size={16}/>{t('Open platform','افتح المنصة')}</button>)}
                 </div>}
               </div>;
             })}

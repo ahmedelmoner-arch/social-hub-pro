@@ -27,6 +27,29 @@ export function externalOnly(value) {
     hostname === domain || hostname.endsWith('.' + domain));
 }
 
+export function accountDestination(account) {
+  const url=webUrl(account.url);
+  if(!url)return null;
+  const confidential=/^(?:access_token|id_token|refresh_token|client_secret|password|passwd|api_key)$/i;
+  const fragment=new URLSearchParams(url.hash.slice(1));
+  if([...url.searchParams.keys(),...fragment.keys()].some(name=>confidential.test(name)))return null;
+  if(account.platform==='Custom'){
+    return url.protocol==='https:'||['localhost','127.0.0.1','[::1]'].includes(url.hostname)?url:null;
+  }
+  const platform=platforms.find(item=>item.name===account.platform);
+  if(!platform?.url||url.protocol!=='https:'||url.port)return null;
+  const platformHost=new URL(platform.url).hostname;
+  const family=platformHost==='business.facebook.com'?'facebook.com':
+    platformHost==='studio.youtube.com'?'youtube.com':platformHost;
+  const domains=[family,...(family==='x.com'?['twitter.com']:family==='threads.com'?['threads.net']:[])];
+  const hostname=url.hostname.replace(/\.$/,'');
+  return domains.some(domain=>hostname===domain||hostname.endsWith('.'+domain))?url:null;
+}
+
+export function prefersSystemBrowser(account){
+  return account.openMode==='browser'||externalOnly(account.url);
+}
+
 export const partition = id => 'persist:social-hub-' + z.uuid().parse(id);
 
 const short = z.string().trim().max(100);
@@ -34,7 +57,8 @@ export const accountSchema = z.object({
   id:z.uuid(), name:short.min(1), group:short, url:z.string().max(2048).refine(webUrl),
   platform:z.enum(platforms.map(platform => platform.name)), color:z.string().regex(/^#[0-9a-f]{6}$/i),
   icon:z.string().trim().max(8), favorite:z.boolean(), muted:z.boolean(),
-  publishPreference:z.enum(['manual','automatic-requested']).optional()
+  publishPreference:z.enum(['manual','automatic-requested']).optional(),
+  openMode:z.enum(['browser','isolated']).optional()
 });
 export const contentSchema = z.object({
   id:z.uuid(), kind:z.enum(['draft','caption','hashtags','reply']), title:short.min(1),

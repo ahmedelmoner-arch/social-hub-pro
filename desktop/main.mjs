@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {externalOnly,initialState,partition,stateSchema,webUrl} from '../shared/model.mjs';
+import {accountDestination,externalOnly,initialState,partition,prefersSystemBrowser,stateSchema,webUrl} from '../shared/model.mjs';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const appPage = app.isPackaged ? pathToFileURL(join(root,'dist','index.html')).href : 'http://127.0.0.1:5173/';
@@ -62,6 +62,8 @@ function accountSession(id) {
 }
 
 function openView(account) {
+  const home=accountDestination(account);
+  if(!home)throw new Error('Correct the account link before opening it');
   const view = new WebContentsView({webPreferences:{
     session:accountSession(account.id),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:true
   }});
@@ -73,12 +75,16 @@ function openView(account) {
     send('hub:status',entry.status);
   }
   function permit(event,url) {
-    if(webUrl(url) && !externalOnly(url)) return;
+    if(canNavigate(url) && !externalOnly(url)) return;
     event.preventDefault();
     if(externalOnly(url)) {
       entry.allowedExternal = webUrl(url)?.origin;
       status('external',entry.allowedExternal);
     }
+  }
+  function canNavigate(value){
+    const url=webUrl(value);
+    return url&&(url.protocol==='https:'||url.origin===home.origin);
   }
   contents.on('will-navigate',(event,url)=>permit(event,url));
   contents.on('will-redirect',(event,url,_inPlace,isMainFrame)=>{ if(isMainFrame) permit(event,url); });
@@ -86,7 +92,7 @@ function openView(account) {
     if(externalOnly(url)) {
       entry.allowedExternal = webUrl(url)?.origin;
       status('external',entry.allowedExternal);
-    } else if(webUrl(url)) {
+    } else if(canNavigate(url)) {
       contents.loadURL(url).catch(()=>{});
     }
     return {action:'deny'};
@@ -103,7 +109,7 @@ function openView(account) {
     ];
     Menu.buildFromTemplate(template).popup({window:win});
   });
-  contents.loadURL(account.url).catch(()=>{ if(entry.status.kind==='loading') status('failed'); });
+  contents.loadURL(home.href).catch(()=>{ if(entry.status.kind==='loading') status('failed'); });
   return entry;
 }
 
@@ -166,7 +172,8 @@ else app.whenReady().then(()=>{
     if(previous.accounts.some(account=>!next.accounts.some(candidate=>candidate.id===account.id))) throw new Error('Remove accounts individually');
     persist(next);
     for(const [id,entry] of views) {
-      if(next.accounts.find(account=>account.id===id)?.url!==entry.home) dispose(id);
+      const account=next.accounts.find(account=>account.id===id);
+      if(!account||account.url!==entry.home||prefersSystemBrowser(account)||!accountDestination(account))dispose(id);
     }
     applySettings(previous.settings);
   });
@@ -188,7 +195,7 @@ else app.whenReady().then(()=>{
     const [width,height]=win.getContentSize();
     for(const pane of panes) {
       const account=state.accounts.find(account=>account.id===pane.id);
-      if(!account || externalOnly(account.url) || visible.has(account.id) || pane.x>=width || pane.y>=height) continue;
+      if(!account || prefersSystemBrowser(account) || !accountDestination(account) || visible.has(account.id) || pane.x>=width || pane.y>=height) continue;
       visible.add(account.id);
       const entry=views.get(account.id) ?? openView(account);
       win.contentView.addChildView(entry.view);
@@ -208,13 +215,18 @@ else app.whenReady().then(()=>{
     if(!account) return;
     const entry=views.get(id);
     const contents=entry?.view.webContents;
-    if(action==='external') return shell.openExternal(entry?.allowedExternal || account.url);
+    const home=accountDestination(account);
+    if(!home)throw new Error('Correct the account link before opening it');
+    if(action==='external') {
+      const external=webUrl(entry?.allowedExternal);
+      return shell.openExternal(external?.protocol==='https:'&&externalOnly(external.href)?external.href:home.href);
+    }
     if(action==='fullscreen') return win.setFullScreen(!win.isFullScreen());
     if(!contents) return;
     if(action==='back' && contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
     if(action==='forward' && contents.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
     if(action==='reload') contents.reload();
-    if(action==='home') await contents.loadURL(account.url);
+    if(action==='home') await contents.loadURL(home.href);
     if(action==='zoomIn') contents.setZoomFactor(Math.min(2,contents.getZoomFactor()+0.1));
     if(action==='zoomOut') contents.setZoomFactor(Math.max(0.5,contents.getZoomFactor()-0.1));
   });

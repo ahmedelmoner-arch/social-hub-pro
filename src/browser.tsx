@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Columns2,ExternalLink,Grid2X2,House,Maximize,RefreshCw,Square,X,ZoomIn,ZoomOut,Columns3} from 'lucide-react';
-import {externalOnly} from '../shared/model.mjs';
+import {accountDestination,prefersSystemBrowser} from '../shared/model.mjs';
 import {IconButton} from './ui';
 import type {Text} from './ui';
 import type {Account,Pane,ViewStatus} from './types';
@@ -15,7 +15,7 @@ export function Browser({accounts,tabs,active,select,close,hidden,suspend,t,repo
   const [statuses,setStatuses]=useState<Record<string,ViewStatus>>({});
   const start=Math.min(Math.max(0,tabs.indexOf(active)-layout+1),Math.max(0,tabs.length-layout));
   const visible=(layout===1?[active]:tabs.slice(start,start+layout)).map(id=>accounts.find(account=>account.id===id)).filter((item):item is Account=>Boolean(item));
-  const key=visible.map(item=>item.id+'='+item.url).join('\n');
+  const key=visible.map(item=>item.id+'='+item.url+':'+item.openMode).join('\n');
   useEffect(()=>hub?.onStatus(status=>setStatuses(current=>{
     const last=current[status.id];
     return last?.kind===status.kind&&last.url===status.url?current:{...current,[status.id]:status};
@@ -66,7 +66,9 @@ export function Browser({accounts,tabs,active,select,close,hidden,suspend,t,repo
         <div className="pane-status">{statuses[account.id]?.kind==='external'?t('Sign-in requires the system browser. Use Open externally.','يتطلب تسجيل الدخول متصفح النظام. استخدم زر الفتح الخارجي.'):
           statuses[account.id]?.kind==='failed'?t('Unable to load. Reload or open externally.','تعذر التحميل. أعد المحاولة أو افتح خارجيًا.'):
           statuses[account.id]?.kind==='loading'?t('Loading…','جارٍ التحميل…'):new URL(account.url).hostname}</div>
-        {externalOnly(account.url)?<div className="empty"><button className="secondary" onClick={()=>void hub?.action(account.id,'external')}>{t('Open externally','فتح خارجي')}</button></div>:<div className="surface" data-pane={account.id}/>}
+        {!accountDestination(account)?<div className="empty">{t('Correct the account link before opening it.','صحّح رابط الحساب قبل فتحه.')}</div>:
+          prefersSystemBrowser(account)?<div className="empty"><button className="secondary" onClick={()=>void hub?.action(account.id,'external').catch(reason=>report(String(reason)))}>{t('Open externally','فتح خارجي')}</button></div>:
+          <div className="surface" data-pane={account.id}/>}
       </section>)}
     </div>
   </div>;

@@ -1,7 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {contentSchema,externalOnly,initialState,mergeLegacyAccounts,partition,stateSchema,webUrl} from '../shared/model.mjs';
+import {accountDestination,contentSchema,externalOnly,initialState,mergeLegacyAccounts,partition,prefersSystemBrowser,stateSchema,webUrl} from '../shared/model.mjs';
+
+test('account launch validates the official destination and respects browser preference',()=>{
+  const facebook=url=>({platform:'Facebook',url});
+  assert.equal(accountDestination(facebook('https://www.facebook.com/profile.php?id=123')).hostname,'www.facebook.com');
+  for(const url of ['https://facebook.com.example.net','http://facebook.com','https://facebook.com:444',
+    'https://facebook.com/?access_token=placeholder','https://facebook.com/#refresh_token=placeholder']){
+    assert.equal(accountDestination(facebook(url)),null,url);
+  }
+  assert.equal(accountDestination({platform:'Custom',url:'http://127.0.0.1:5000'}).hostname,'127.0.0.1');
+  assert.equal(accountDestination({platform:'Custom',url:'http://example.com'}),null);
+  assert.equal(prefersSystemBrowser({...facebook('https://www.facebook.com'),openMode:'browser'}),true);
+  assert.equal(prefersSystemBrowser(facebook('https://www.facebook.com')),false);
+});
 
 test('owner migration merges profiles from another device without overwriting cloud edits',()=>{
   const cloud=[{id:'shared-profile',name:'Cloud name'}];
