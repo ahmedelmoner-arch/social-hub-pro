@@ -36,6 +36,8 @@ export function Admin(){
   const [renewal,setRenewal]=useState<RenewalFilter>('all');
   const [status,setStatus]=useState('');
   const [share,setShare]=useState<{username:string;url:string}|null>(null);
+  const [inviteLead,setInviteLead]=useState<Lead|null>(null);
+  const [inviteLink,setInviteLink]=useState<{username:string;url:string}|null>(null);
   const [reviewTarget,setReviewTarget]=useState<{request:Upgrade;status:'approved'|'rejected'}|null>(null);
   const [visibleReceipt,setVisibleReceipt]=useState<string|null>(null);
   const load=useCallback(async()=>{
@@ -81,6 +83,28 @@ export function Admin(){
       }
       form.reset();
     },'تم إنشاء المستخدم بالخطة المجانية');
+  }
+  function invite(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!inviteLead)return;
+    const username=new FormData(event.currentTarget).get('username');
+    void mutate(async()=>{
+      const response=await cloud.functions.invoke<{username:string;url:string}>('member-invite',{
+        body:{leadId:inviteLead.id,username}
+      });
+      if(response.error||!response.data){
+        const context=response.error?.context;
+        const detail=context instanceof Response?await context.json().catch(()=>null):null;
+        const errors:Record<string,string>={
+          invalid_username:'اكتب اسم مستخدم من 3 إلى 32 حرفًا بالإنجليزي أو أرقام.',
+          username_unavailable:'اسم المستخدم غير متاح. اختار اسم تاني.',
+          lead_unavailable:'الطلب اتغيّر. حدّث القائمة وراجع حالته.',
+          link_failed:'الحساب جاهز، لكن تجهيز الرابط تعذّر. جرّب توليد الرابط تاني.'
+        };
+        throw new Error(errors[detail?.error]??'تعذّر تجهيز رابط الدعوة.');
+      }
+      setInviteLink(response.data);
+    },'رابط دعوة العميل جاهز');
   }
   function updateMember(event:FormEvent<HTMLFormElement>,member:Member){
     event.preventDefault();
@@ -275,17 +299,43 @@ export function Admin(){
       {leads.map(item=><div className="notice" key={item.id}><strong>{item.name} · {plans.find(plan=>plan.id===item.plan_id)?.name}</strong>
         <p><bdi>{item.email}</bdi></p>
         <small>{new Date(item.created_at).toLocaleString('ar-EG')} · {item.status==='new'?'جديد':item.status==='contacted'?'تم التواصل':'مغلق'}</small>
+        {item.invited_user_id&&<small>اسم المستخدم · <bdi>{members.find(member=>member.user_id===item.invited_user_id)?.username??'—'}</bdi> · {item.invite_accepted_at?'فعّل حسابه':'بانتظار اختيار كلمة المرور'}</small>}
         {item.status!=='closed'&&<div className="dialog-actions">
+          {!item.invite_accepted_at&&<button className="primary" disabled={busy} onClick={()=>{
+            setInviteLink(null);setInviteLead(item);setStatus('');
+          }}><Link size={16}/>{item.invited_user_id?'جهّز رابط دعوة جديد':'أنشئ الحساب ورابط الدعوة'}</button>}
+          {item.invite_accepted_at&&members.filter(member=>member.user_id===item.invited_user_id).map(member=>
+            <button className="secondary" disabled={busy} key={member.user_id} onClick={()=>void copyLogin(member.username)}>انسخ رابط الدخول</button>)}
           {item.status==='new'&&<button className="secondary" disabled={busy} onClick={()=>void mutate(async()=>{
             checked(await cloud.from('hub_subscription_leads').update({status:'contacted'}).eq('id',item.id).select('id').single());
           })}>تم التواصل</button>}
-          <button className="secondary" disabled={busy} onClick={()=>void mutate(async()=>{
+          {!item.invited_user_id&&<button className="secondary" disabled={busy} onClick={()=>void mutate(async()=>{
             checked(await cloud.from('hub_subscription_leads').update({status:'closed'}).eq('id',item.id).select('id').single());
-          })}>إغلاق الطلب</button>
+          })}>إغلاق الطلب</button>}
         </div>}
+        {item.invite_accepted_at&&share&&share.username===members.find(member=>member.user_id===item.invited_user_id)?.username&&
+          <label>رابط دخول العميل<input type="url" value={share.url} readOnly dir="ltr" onFocus={event=>event.currentTarget.select()}/></label>}
       </div>)}</section>}
     {tab==='security'&&<OwnerSecurity/>}
     </div>
+    {inviteLead&&<Modal title="دعوة المشترك" close={()=>{if(!busy){setInviteLead(null);setInviteLink(null);}}}>
+      <p>{inviteLead.name} · <bdi>{inviteLead.email}</bdi></p>
+      {inviteLink?<div className="form">
+        <label>اسم المستخدم<input readOnly dir="ltr" value={inviteLink.username} onFocus={event=>event.currentTarget.select()}/></label>
+        <label>رابط الدعوة<input readOnly dir="ltr" value={inviteLink.url} onFocus={event=>event.currentTarget.select()}/></label>
+        <p className="hint">ابعته للعميل على الخاص. الرابط صالح لمرة واحدة، والعميل بيختار كلمة مروره بنفسه.</p>
+        <button className="primary" onClick={()=>void navigator.clipboard.writeText(inviteLink.url)
+          .then(()=>setStatus('تم نسخ رابط الدعوة')).catch(()=>setStatus('انسخ الرابط من الخانة فوق.'))}>انسخ رابط الدعوة</button>
+      </div>:<form className="form" onSubmit={invite}>
+        {!inviteLead.invited_user_id&&<label>اسم المستخدم
+          <input name="username" required dir="ltr" minLength={3} maxLength={32} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}"
+            defaultValue={inviteLead.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_.-]/g,'').slice(0,32)}/>
+        </label>}
+        <p className="hint">حساب العميل يبدأ بالخطة المجانية. يقدر يرفع إيصال الدفع بعد الدخول.</p>
+        <button className="primary" disabled={busy}>{busy?'جارٍ التجهيز…':'جهّز رابط الدعوة'}</button>
+      </form>}
+      {status&&<p className="hint" role="status">{status}</p>}
+    </Modal>}
     {reviewTarget&&<Modal title={reviewTarget.status==='approved'?'تأكيد استلام التحويل':'رفض طلب الاشتراك'}
       close={()=>{if(!busy)setReviewTarget(null);}}>
       <p><strong>{reviewTarget.request.price} {reviewTarget.request.currency}</strong> · مرجع العملية <bdi>{reviewTarget.request.reference}</bdi></p>

@@ -13,8 +13,10 @@ import {PublicPlans} from './public-plans';
 import {OwnerChallenge} from './owner-security';
 import {browserPasskeys,passkeyMessage} from './passkeys';
 import {PaymentReceipt,receiptMaxBytes,receiptTypes} from './payment-receipt';
+import {MemberInvite} from './member-invite';
 
 const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
+const inviteToken=new URLSearchParams(location.hash.slice(1)).get('member-invite');
 const requestedUsername=new URLSearchParams(location.search).get('username')??'';
 const suggestedUsername=/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(requestedUsername)?requestedUsername:'';
 const title='Social Hub Pro';
@@ -43,8 +45,9 @@ export function Portal(){
     return ()=>subscription.unsubscribe();
   },[]);
   useEffect(()=>{
-    if(!session){document.documentElement.lang='ar';document.documentElement.dir='rtl';}
+    if(!session||inviteToken!==null){document.documentElement.lang='ar';document.documentElement.dir='rtl';}
   },[session]);
+  if(inviteToken!==null)return <Frame><MemberInvite token={inviteToken} username={suggestedUsername}/></Frame>;
   if(!loaded)return <Frame><p>جارٍ تجهيز تسجيل الدخول…</p></Frame>;
   if(session)return <SignedIn key={session.user.id} userId={session.user.id} signOut={()=>void cloud.auth.signOut({scope:'local'}).then(({error})=>{if(error)setProblem(error.message);})} signOutError={problem}/>;
   return <Frame loginLink={!setupCode&&!suggestedUsername}><Login/></Frame>;
