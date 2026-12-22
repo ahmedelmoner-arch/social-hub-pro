@@ -7,7 +7,7 @@ export const authStorage=createAuthSessionStorage(localStorage,sessionStorage,au
 export const cloud=createClient(
   'https://lpvcmqagvoakigszdnvg.supabase.co',
   'sb_publishable_-1xuQUqOAt6RTQYTj_8skw_HdM-Q6KV',
-  {auth:{storage:authStorage,storageKey:authKey}}
+  {auth:{storage:authStorage,storageKey:authKey,experimental:{passkey:true}}}
 );
 export type Plan={id:string;name:string;account_limit:number;platforms:string[];price:number|null;currency:string|null;days:number;available:boolean;localai_enabled:boolean};
 export type Member={user_id:string;username:string;plan_id:string;expires_at:string|null;enabled:boolean};

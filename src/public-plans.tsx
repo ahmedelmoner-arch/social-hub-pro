@@ -52,7 +52,11 @@ export function PublicPlans(){
       <p className="plan-price">{plan.id==='free'?'مجاني':<><bdi>{plan.price} {plan.currency}</bdi><small>لكل {plan.days} يوم</small></>}</p>
       <ul className="pricing-features">
         <li><Check size={17}/>{plan.account_limit} ملف حساب</li>
-        <li><LayoutGrid size={17}/><span>{plan.platforms.join('، ')||'المنصات تُحدد من الإدارة'}</span></li>
+        <li className="pricing-platforms"><span className="pricing-platform-heading"><LayoutGrid size={17}/>المنصات المتاحة</span>
+          {plan.platforms.length?<ul className="pricing-platform-list">{plan.platforms.map(platform=>
+            <li key={platform}><Check size={14} aria-hidden="true"/><bdi>{platform}</bdi></li>)}</ul>:
+            <small>المنصات تُحدد من الإدارة</small>}
+        </li>
         {plan.localai_enabled&&<li><Check size={17}/>LocalAI</li>}
       </ul>
       <button className="primary" onClick={()=>{setChoice(plan.id);setStatus('');setFormError('');}}>اطلب اشتراك<ArrowUpLeft size={16}/></button>

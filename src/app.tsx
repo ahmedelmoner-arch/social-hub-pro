@@ -267,7 +267,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
           canUseLocalAI={Boolean(owner||managed?.plan.localai_enabled)}
           mediaScope={managed?.userId??owner?.userId} memberId={managed?.userId??owner?.userId} accounts={accounts} language={settings.language}
           open={open} canOpen={id=>!openable||openable.has(id)} ownerInbox={Boolean(owner)} {...{disabled,t}}/>}
-        {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage}/>}
+        {page==='settings'&&<Settings {...{state,change,disabled,t}} report={setMessage} managed={Boolean(managed)}/>}
         {page==='admin'&&owner?.panel}
       </div>
       {page!=='browser'&&<footer><ShieldCheck size={15}/>{owner?t('Owner workspace','مساحة عمل الأدمن'):managed?t('Member workspace','مساحة عمل المشترك'):t('Local workspace','مساحة عمل محلية')}<span>{t('Designed by Ahmed Mounir','تصميم أحمد منير')}</span></footer>}

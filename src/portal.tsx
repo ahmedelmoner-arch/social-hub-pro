@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {ArrowDown,Eye,EyeOff,Network,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} from 'lucide-react';
+import {ArrowDown,Eye,EyeOff,Fingerprint,Network,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} from 'lucide-react';
 import {App} from './app';
 import {Admin} from './admin';
 import {authStorage,cloud,checked} from './cloud';
@@ -11,6 +11,7 @@ import {readDraftImage,uploadDraftImage} from './draft-images';
 import {IconButton,Modal} from './ui';
 import {PublicPlans} from './public-plans';
 import {OwnerChallenge} from './owner-security';
+import {browserPasskeys,passkeyMessage} from './passkeys';
 
 const setupCode=new URLSearchParams(location.hash.slice(1)).get('admin-setup');
 const requestedUsername=new URLSearchParams(location.search).get('username')??'';
@@ -55,6 +56,15 @@ function Login(){
   const [notice,setNotice]=useState('');
   const [showPassword,setShowPassword]=useState(false);
   const landing=!setup&&!recovery&&!suggestedUsername;
+  async function signInWithPasskey(){
+    if(busy)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const result=await cloud.auth.signInWithPasskey();
+      if(result.error)throw result.error;
+    }catch(reason){setError(passkeyMessage(reason,(_en,ar)=>ar));}
+    finally{setBusy(false);}
+  }
   async function signIn(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(busy)return;
@@ -122,6 +132,9 @@ function Login(){
       <button className="primary auth-submit" disabled={busy}>{busy?<span className="spinner" aria-hidden="true"/>:<LogIn size={17}/>}
         {setup?'تفعيل حساب الأدمن':recovery?'تغيير كلمة المرور':'دخول'}
       </button>
+      {!setup&&!recovery&&browserPasskeys&&<button type="button" className="secondary auth-submit" disabled={busy} onClick={()=>void signInWithPasskey()}>
+        <Fingerprint size={18}/>الدخول بمفتاح مرور
+      </button>}
       {!setup&&<button type="button" className="text-button auth-recovery" disabled={busy} onClick={()=>{setRecovery(value=>!value);setShowPassword(false);setError('');setNotice('');}}>
         {recovery?'العودة إلى تسجيل الدخول':'استعادة كلمة مرور الأدمن'}
       </button>}

@@ -2,8 +2,10 @@ import {ArrowDownToLine, Monitor, Database, Palette, ArrowUpFromLine} from 'luci
 import {stateSchema} from '../shared/model.mjs';
 import type {State} from './types';
 import type {Text} from './ui';
-export function Settings({state,change,disabled,t,report}:{
+import {PasskeySettings} from './passkeys';
+export function Settings({state,change,disabled,t,report,managed}:{
   state:State;change:(state:State)=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
+  managed?:boolean;
 }){
   const {settings}=state;
   const hub=window.hub;
@@ -33,6 +35,7 @@ export function Settings({state,change,disabled,t,report}:{
   return <>
     <div className="heading"><div><h1>{t('Settings','الإعدادات')}</h1><p>{t('Manage appearance, notifications and local data.','أدر المظهر والإشعارات والبيانات المحلية.')}</p></div></div>
     <div className="workspace-settings-grid">
+    {managed&&<PasskeySettings t={t}/>}
     <section className="settings-card"><h2 className="card-title"><Palette size={20}/>{t('Appearance','المظهر')}</h2>
       <label className="setting">{t('Language','اللغة')}<select disabled={disabled} value={settings.language} onChange={event=>setting('language',event.target.value as 'en'|'ar')}><option value="en">English</option><option value="ar">العربية</option></select></label>
       <label className="setting">{t('Theme','المظهر')}<select disabled={disabled} value={settings.theme} onChange={event=>setting('theme',event.target.value as State['settings']['theme'])}><option value="light">{t('Light','فاتح')}</option><option value="dark">{t('Dark','داكن')}</option><option value="system">{t('System','النظام')}</option></select></label>

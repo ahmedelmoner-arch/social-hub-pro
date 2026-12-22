@@ -154,6 +154,10 @@ dialog::backdrop {background:#17102b85}
 .pricing-features {display:grid;gap:9px;padding:12px 0;margin:0;border-top:1px solid var(--line);list-style:none;color:var(--muted)}
 .pricing-features li {overflow-wrap:anywhere}
 .pricing-features li svg,.plan-hint svg {color:var(--accent)}
+.pricing-features .pricing-platforms {display:grid;align-items:start;gap:7px}
+.pricing-platform-heading {display:flex;gap:8px;align-items:center;font-weight:750}
+.pricing-platform-list {display:grid;gap:5px;padding:0;margin:0;list-style:none}
+.pricing-platform-list li {padding:5px 8px;border-radius:8px;background:var(--bg)}
 .pricing-card .primary {justify-content:space-between;margin-top:auto}
 .plan-hint {padding:11px 13px;border:1px solid var(--line);border-radius:11px;color:var(--muted);font-size:12px}
 .plan-result {border:1px solid var(--line)}
