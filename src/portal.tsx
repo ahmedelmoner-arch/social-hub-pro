@@ -120,6 +120,7 @@ function Login(){
       {!setup&&<button type="button" className="text-button auth-recovery" disabled={busy} onClick={()=>{setRecovery(value=>!value);setShowPassword(false);setError('');setNotice('');}}>
         {recovery?'العودة إلى تسجيل الدخول':'استعادة كلمة مرور الأدمن'}
       </button>}
+      {landing&&<a href="./?preview=studio" className="text-button"><LayoutGrid size={17}/>شاهد تصميم استوديو المحتوى</a>}
     </form>
     {landing&&<p className="auth-footnote"><ShieldCheck size={16}/> سجّل الدخول بحساب Social Hub Pro، وبيانات دخول منصات السوشيال بتدخلها على المنصات نفسها.</p>}
       </section>

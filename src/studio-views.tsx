@@ -7,7 +7,7 @@ import {draftDate,formattedSchedule,localDateTime} from './scheduling';
 import type {Account,Entry} from './types';
 import type {Text} from './ui';
 
-function Cover({image,memberId,localId}:{image?:DraftImage}&ImageScope){
+function Cover({image,memberId,localId,preview}:{image?:DraftImage;preview?:string}&ImageScope){
   const ref=useRef<HTMLDivElement>(null);
   const [url,setUrl]=useState('');
   const [video,setVideo]=useState(false);
@@ -34,19 +34,20 @@ function Cover({image,memberId,localId}:{image?:DraftImage}&ImageScope){
     };
   },[image,memberId,localId]);
   return <div ref={ref} className="studio-cover" aria-hidden="true">
-    {url?(video?<video src={url+'#t=0.1'} preload="metadata" muted playsInline/>:<img src={url} alt=""/>):<FileText size={36}/>}
+    {preview?<img src={preview} alt=""/>:url?(video?<video src={url+'#t=0.1'} preload="metadata" muted playsInline/>:<img src={url} alt=""/>):<FileText size={36}/>}
     {video&&<span className="studio-play"><Play size={20} fill="currentColor"/></span>}
   </div>;
 }
 
 type ViewProps={entries:Entry[];accounts:Account[];now:number;language:string;t:Text;open:(entry:Entry)=>void;statuses:Record<string,string>};
 
-export function StudioGallery({entries,accounts,now,language,t,open,statuses,scope}:ViewProps&{scope:ImageScope}){
+export function StudioGallery({entries,accounts,now,language,t,open,statuses,scope,previewCovers}:ViewProps&
+  {scope:ImageScope;previewCovers?:Record<string,string>}){
   return <div className="studio-gallery">{[...entries].reverse().sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned))).map(item=>{
     const destination=accounts.find(account=>item.targets?.some(target=>target.accountId===account.id));
     const status=publicationStatus(item,now);
     return <button key={item.id} className="studio-card" onClick={()=>open(item)}>
-      <Cover image={item.images?.[0]} {...scope}/>
+      <Cover image={item.images?.[0]} preview={previewCovers?.[item.id]} {...scope}/>
       <span className="studio-card-copy">
         <span className="studio-card-title"><strong>{item.title}</strong>{item.pinned&&<Pin size={16}/>}</span>
         {item.body&&<span className="studio-card-caption">{item.body}</span>}

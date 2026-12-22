@@ -15,11 +15,12 @@ import {MaadInbox} from './maad-inbox';
 import {BatchSchedule} from './batch-schedule';
 import {StudioGallery,StudioWeek} from './studio-views';
 
-export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox,requestedDraft,clearRequestedDraft}:{
+export function Content({entries,save,disabled,t,report,mediaScope,memberId,accounts,canOpen,open,language,ownerInbox,requestedDraft,clearRequestedDraft,previewCovers}:{
   entries:Entry[];save:(entries:Entry[])=>Promise<boolean>;disabled:boolean;t:Text;report:(message:string)=>void;
   mediaScope?:string;memberId?:string;accounts:Account[];canOpen:(id:string)=>boolean;open:(account:Account)=>void;language:string;
   ownerInbox?:boolean;
   requestedDraft:string|null;clearRequestedDraft:()=>void;
+  previewCovers?:Record<string,string>;
 }){
   const [tab,setTab]=useState<'entries'|'queue'|'calendar'|'media'>('entries');
   const [gallery,setGallery]=useState(true);
@@ -37,6 +38,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
   const [month,setMonth]=useState(localDateTime(new Date()).date.slice(0,7));
   const [permission,setPermission]=useState(typeof Notification==='undefined'?'unavailable':Notification.permission);
   const staged=useRef(new Map<string,DraftImage>());
+  const preview=Boolean(previewCovers);
   const scope:ImageScope={memberId,localId:mediaScope};
   const queue=entries.filter(item=>item.kind==='draft').sort((a,b)=>
     (a.scheduledAt?Date.parse(a.scheduledAt):Number.MAX_SAFE_INTEGER)-(b.scheduledAt?Date.parse(b.scheduledAt):Number.MAX_SAFE_INTEGER));
@@ -143,10 +145,10 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
       </div>
     </div>
     <div className="studio-toolbar">
-      <div className="segmented">{([['entries',LayoutGrid,'Creator library','مكتبة المبدع'],['calendar',CalendarDays,'Calendar','التقويم'],['queue',Clock3,'Publishing queue','قائمة النشر'],['media',Image,'Media','الوسائط']] as const).map(([key,Icon,en,ar])=>
+      <div className="segmented">{([['entries',LayoutGrid,'Creator library','مكتبة المبدع'],['calendar',CalendarDays,'Calendar','التقويم'],['queue',Clock3,'Publishing queue','قائمة النشر'],['media',Image,'Media','الوسائط']] as const).filter(([key])=>!preview||key!=='media').map(([key,Icon,en,ar])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><Icon size={17}/>{t(en,ar)}</button>)}</div>
-      {permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
-      {permission==='granted'&&<button className="secondary" onClick={()=>void testNotification()}><Bell size={16}/>{t('Test notification','جرّب إشعار دلوقتي')}</button>}
+      {!preview&&permission==='default'&&<button className="secondary" onClick={()=>void enableNotifications()}><Bell size={16}/>{t('Enable reminders','فعّل إشعارات التذكير')}</button>}
+      {!preview&&permission==='granted'&&<button className="secondary" onClick={()=>void testNotification()}><Bell size={16}/>{t('Test notification','جرّب إشعار دلوقتي')}</button>}
       {ownerInbox&&<button className="secondary" disabled={disabled} onClick={()=>setInbox(true)}>{t('Import from Maad Alnashr','استيراد من معاد النشر')}</button>}
     </div>
     {tab==='media'?<MediaLibrary {...{t,report,mediaScope}}/>:<section className="studio-results">
@@ -181,7 +183,7 @@ export function Content({entries,save,disabled,t,report,mediaScope,memberId,acco
         <p className="hint"><Bell size={15}/>{t('Reminders appear while the app is running. Export a reminder to your device calendar for alerts when it is closed.','التذكير بيظهر والتطبيق مفتوح. صدّر الموعد لتقويم جهازك عشان يوصلك التنبيه وهو مقفول.')}</p>
       </>}
       {tab==='calendar'&&weekly?<StudioWeek {...view} anchor={week} changeWeek={setWeek}/>:
-        tab==='entries'&&gallery&&shown.length?<StudioGallery {...view} scope={scope}/>:
+        tab==='entries'&&gallery&&shown.length?<StudioGallery {...view} scope={scope} previewCovers={previewCovers}/>:
         shown.length?shown.map((item,index)=>{
         const targets=item.targets??[];
         const published=targets.filter(target=>target.published).length;

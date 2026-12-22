@@ -28,7 +28,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const busyRef=useRef(false);
-  const [page,setPage]=useState<Page>(owner?'admin':'overview');
+  const [page,setPage]=useState<Page>(()=>new URLSearchParams(location.search).get('studio')==='1'?'content':owner?'admin':'overview');
   const previous=useRef<Page>('overview');
   const [collapsed,setCollapsed]=useState(false);
   const [query,setQuery]=useState('');
