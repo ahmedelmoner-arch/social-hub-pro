@@ -3,6 +3,7 @@ import {Download,Sparkles} from 'lucide-react';
 import {cloud} from './cloud';
 import {downloadBlob} from './scheduling';
 import type {Text} from './ui';
+import {ReelMaker} from './reel-maker';
 
 const modes={
   text:['Write text','كتابة وكابشن'],
@@ -95,7 +96,9 @@ export function LocalAI({t,onDraft,disabled}:{t:Text;onDraft:(text:string,file?:
     finally{setBusy(false);}
   }
 
-  return <section className="settings-card localai-panel">
+  return <div className="localai-tools">
+    <ReelMaker {...{t,onDraft,disabled}}/>
+    <section className="settings-card localai-panel">
     <div className="section-head"><h2 className="card-title"><Sparkles size={21}/>LocalAI</h2></div>
     {available===null&&<p role="status">{t('Checking available models…','جارٍ مراجعة النماذج المتاحة…')}</p>}
     {available?.length===0&&!error&&<p role="status">{t('No LocalAI models are connected yet.','سيرفر LocalAI والنماذج لسه مش متوصلين.')}</p>}
@@ -136,5 +139,6 @@ export function LocalAI({t,onDraft,disabled}:{t:Text;onDraft:(text:string,file?:
         </button>}
       </div>
     </div>}
-  </section>;
+    </section>
+  </div>;
 }
