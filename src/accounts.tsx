@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import type {FormEvent} from 'react';
-import {ArrowDown,ArrowRight,ArrowUp,Ellipsis,ExternalLink,GripVertical,Layers3,Plus,Star,Trash2} from 'lucide-react';
+import {ArrowDown,ArrowRight,ArrowUp,Ellipsis,ExternalLink,GripVertical,UsersRound,Plus,Star,Trash2} from 'lucide-react';
 import {accountDestination,accountSchema,externalOnly,platforms,prefersSystemBrowser} from '../shared/model.mjs';
 import type {Account} from './types';
 import {Badge,IconButton,Modal} from './ui';
@@ -67,11 +67,11 @@ export function Accounts({all,visible,query,overview,favorites,ready,disabled,op
   openable?:ReadonlySet<string>;
 }){
   const drag=useRef('');
-  return <section><div className="section-head"><div><h2>{query?t('Search results','نتائج البحث'):t('Your accounts','حساباتك')}</h2>
+  return <section className="accounts-section"><div className="section-head"><div><h2>{query?t('Search results','نتائج البحث'):t('Your accounts','حساباتك')}</h2>
     <p>{window.hub?t('Choose a saved session or your browser in each account’s settings.','اختار جلسة مستقلة أو متصفحك من إعدادات كل حساب.'):
       t('Accounts open in your browser and reuse its active sign-in on this device.','الحسابات بتفتح في متصفحك وتستخدم تسجيل الدخول الموجود على الجهاز ده.')}</p></div>
     {overview&&all.length>0&&<button className="text-button" onClick={viewAll}>{t('View all','عرض الكل')}<ArrowRight size={16}/></button>}</div>
-    {!visible.length?<div className="empty"><span className="stat-icon violet"><Layers3 size={22}/></span>
+    {!visible.length?<div className="empty"><span className="stat-icon violet"><UsersRound size={22}/></span>
       <strong>{!ready?t('Loading workspace…','جارٍ تحميل مساحة العمل…'):t('No accounts here yet','لا توجد حسابات هنا بعد')}</strong>
       {!query&&!favorites&&<button className="text-button" disabled={disabled} onClick={add}><Plus size={16}/>{t('Add an account','أضف حسابًا')}</button>}
     </div>:<div className="account-list">{visible.map(item=>{

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {ArrowDown,Eye,EyeOff,Layers3,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} from 'lucide-react';
+import {ArrowDown,Eye,EyeOff,Network,LayoutGrid,LockKeyhole,LogIn,ShieldCheck} from 'lucide-react';
 import {App} from './app';
 import {Admin} from './admin';
 import {cloud,checked} from './cloud';
@@ -19,7 +19,7 @@ const title='Social Hub Pro';
 const workspaceConflict='مساحة العمل اتعدّلت من جهاز أو تبويب تاني. احتفظ بتعديلك وحدّث الصفحة قبل المحاولة.';
 function Frame({children,loginLink=false}:{children:ReactNode;loginLink?:boolean}){
   return <main className="portal">
-    <header className="portal-header"><div className="portal-brand" dir="ltr"><span className="brand-mark"><Layers3 size={23}/></span><h1>{title}</h1></div>
+    <header className="portal-header"><div className="portal-brand" dir="ltr"><span className="brand-mark"><Network size={25} strokeWidth={2.1}/></span><h1>{title}</h1></div>
       {loginLink&&<nav className="portal-navigation" aria-label="التنقل في الموقع">
         <a href="#plans">الخطط</a>
         <a className="secondary portal-login-link" href="#login">تسجيل الدخول</a>

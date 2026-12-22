@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {Bell,ChevronRight,CircleHelp,FileText,Globe2,House,Layers3,Moon,PanelLeftClose,PanelLeftOpen,Plus,Search,Settings2,ShieldCheck,Star,Sun,X} from 'lucide-react';
+import {Bell,ChevronRight,CircleHelp,Clapperboard,Globe2,LayoutDashboard,UsersRound,Network,Moon,PanelLeftClose,PanelLeftOpen,Plus,Search,Settings2,ShieldCheck,Star,Sun,X} from 'lucide-react';
 import {accountDestination,initialState,platforms,prefersSystemBrowser,stateSchema} from '../shared/model.mjs';
 import type {Account,Notice,State} from './types';
 import {IconButton,Modal} from './ui';
@@ -15,8 +15,8 @@ import {publicationStatus} from '../shared/publication.mjs';
 
 type Page='overview'|'accounts'|'favorites'|'content'|'settings'|'browser'|'admin';
 const pages={
-  overview:[House,'Overview','نظرة عامة'],accounts:[Layers3,'All accounts','كل الحسابات'],
-  favorites:[Star,'Favorites','المفضلة'],content:[FileText,'Content studio','استوديو المحتوى'],
+  overview:[LayoutDashboard,'Overview','نظرة عامة'],accounts:[UsersRound,'All accounts','كل الحسابات'],
+  favorites:[Star,'Favorites','المفضلة'],content:[Clapperboard,'Content studio','استوديو المحتوى'],
   settings:[Settings2,'Settings','الإعدادات'],browser:[Globe2,'Browser','المتصفح'],
   admin:[ShieldCheck,'Administration','لوحة الإدارة']
 } as const;
@@ -216,7 +216,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
     const Icon=pages[key][0];
     const label=key==='overview'?t('Home','الرئيسية'):key==='accounts'?t('Accounts','الحسابات'):key==='content'?t('Studio','الاستوديو'):key==='admin'?t('Admin','الإدارة'):title(key);
     return <button key={key} className={'nav-item'+(page===key&&!group?' selected':'')} title={title(key)} aria-label={title(key)}
-      aria-current={page===key&&!group?'page':undefined} onClick={()=>go(key)}><Icon size={18}/><span>{title(key)}</span><span className="mobile-nav-label" aria-hidden="true">{label}</span></button>;
+      aria-current={page===key&&!group?'page':undefined} onClick={()=>go(key)}><Icon size={19} strokeWidth={1.9}/><span>{title(key)}</span><span className="mobile-nav-label" aria-hidden="true">{label}</span></button>;
   }
   const disabled=!ready||busy;
   const list=page==='overview'||page==='accounts'||page==='favorites';
@@ -225,7 +225,7 @@ export function App({managed,owner}:{managed?:ManagedWorkspace;owner?:OwnerWorks
   const existing=editor&&accounts.some(item=>item.id===editor.id);
   return <div className={'app'+(collapsed?' collapsed':'')+(settings.compact?' compact':'')}>
     <aside className="sidebar" aria-label={t('Workspace navigation','التنقل في مساحة العمل')}>
-      <div className="brand"><div className="brand-mark"><Layers3 size={23}/></div><div className="brand-text">Social Hub<span>PRO</span><small>{t('Your social workspace','مساحة عملك الاجتماعية')}</small></div></div>
+      <div className="brand"><div className="brand-mark"><Network size={25} strokeWidth={2.1}/></div><div className="brand-text">Social Hub<span>PRO</span><small>{t('Your social workspace','مساحة عملك الاجتماعية')}</small></div></div>
       <div className="sidebar-main"><p className="eyebrow nav-label">{t('WORKSPACE','مساحة العمل')}</p>
         <nav>{owner&&nav('admin')}{(['overview','accounts','favorites','content'] as const).map(nav)}{tabs.length>0&&nav('browser')}</nav>
         {groups.length>0&&<div className="groups"><p className="eyebrow nav-label">{t('ACCOUNT GROUPS','مجموعات الحسابات')}</p>

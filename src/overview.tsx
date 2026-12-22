@@ -1,4 +1,4 @@
-import {ArrowRight,CalendarDays,Clock3,Grid2X2,Layers3,Star} from 'lucide-react';
+import {ArrowRight,CalendarDays,Clock3,FolderOpen,UsersRound,Star} from 'lucide-react';
 import {platforms} from '../shared/model.mjs';
 import {Badge} from './ui';
 import type {Text} from './ui';
@@ -14,9 +14,9 @@ export function Overview({accounts,groups,content,language,openStudio,openDraft,
   const scheduled=content.filter(item=>item.kind==='draft'&&item.scheduledAt&&publicationStatus(item,now)==='scheduled')
     .sort((a,b)=>a.scheduledAt!.localeCompare(b.scheduledAt!));
   const stats=[
-    {Icon:Layers3,count:accounts.length,label:t('Total accounts','إجمالي الحسابات'),tone:'violet'},
+    {Icon:UsersRound,count:accounts.length,label:t('Total accounts','إجمالي الحسابات'),tone:'violet'},
     {Icon:Star,count:accounts.filter(item=>item.favorite).length,label:t('Favorites','المفضلة'),tone:'amber'},
-    {Icon:Grid2X2,count:groups.length,label:t('Account groups','مجموعات الحسابات'),tone:'teal'},
+    {Icon:FolderOpen,count:groups.length,label:t('Account groups','مجموعات الحسابات'),tone:'teal'},
     {Icon:CalendarDays,count:scheduled.length,label:t('Upcoming posts','منشورات قادمة'),tone:'blue'}
   ];
   return <>
@@ -33,7 +33,7 @@ export function Overview({accounts,groups,content,language,openStudio,openDraft,
     <section className="platform-section"><div className="section-head"><div><h2>{t('Add a platform','أضف منصة')}</h2><p>{t('Choose a platform to create an account profile.','اختر منصة لإنشاء ملف حساب.')}</p></div>
       <button className="text-button" disabled={disabled} onClick={()=>add()}>{t('All platforms','كل المنصات')}<ArrowRight size={16}/></button></div>
       <div className="platform-grid">{shortcuts.filter(platform=>!allowed||allowed.includes(platform.name)).map(platform=><button className="platform" key={platform.name} disabled={disabled} onClick={()=>add(platform)}>
-        <Badge {...platform}/><span>{platform.name.replace(' (Twitter)','').replace(' Web','')}</span></button>)}</div>
+        <Badge {...platform} platform={platform.name}/><span>{platform.name.replace(' (Twitter)','').replace(' Web','')}</span></button>)}</div>
     </section>
   </>;
 }
